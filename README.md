@@ -2,6 +2,10 @@
 
 《胡闹厨房2》MOD 管理器的官方下载页。Vue 3 + TypeScript + Vite，部署在 Cloudflare Workers Static Assets；同一个 Worker 提供首页、安装包跳转和定时版本同步。
 
+**官方网站：[oc2modmanager.ch3ng.top](https://oc2modmanager.ch3ng.top/?lang=zh-CN)**
+
+Cloudflare 默认地址：[oc2-mod-manager-web.ch3ng.workers.dev](https://oc2-mod-manager-web.ch3ng.workers.dev)。
+
 - 使用管理器的真实总览截图，适配桌面与手机。
 - 支持简体中文、繁体中文、English、日本語、한국어；默认读取浏览器语言，手动选择会保留。
 - 自动识别 Windows / macOS，Mac 分别提供 Apple Silicon 和 Intel 安装包，也可手动切换系统。
@@ -33,7 +37,7 @@ npx wrangler whoami
 npm run deploy
 ```
 
-Worker 名称为 `oc2-mod-manager-web`。首次部署自动创建 `DOWNLOADS` KV 绑定，之后保留生成的 namespace ID。仓库内置已核验的 `2.1.1` 下载快照，生产 KV 为空也能立即提供下载。
+Worker 名称为 `oc2-mod-manager-web`，`DOWNLOADS` KV 已创建并在配置中固定 namespace ID。仓库内置已核验的 `2.1.1` 下载快照，生产 KV 为空也能立即提供下载。
 
 要通过 GitHub 自动部署，在 Cloudflare 的 **Workers & Pages** 中把本仓库连接到该 **Worker**，生产分支选 `main`，构建命令 `npm run build`，部署命令 `npx wrangler deploy`。这是 Workers 项目，不是只上传 `dist` 的静态 Pages 项目；仅部署静态文件会缺失版本同步和下载接口。
 

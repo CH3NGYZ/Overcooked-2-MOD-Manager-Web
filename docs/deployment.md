@@ -14,7 +14,7 @@ Cloudflare Cron（15 分钟） ──── Worker ── 官方 Release 元数�
 
 KV key 是 `downloads:v1`，记录各渠道真实版本、tag、检查时间、发布时间和三个安装包地址。GitHub 稳定 Release 是最新版基准；推荐按钮优先选择已同步该版本的渠道。菜单仍保留其他渠道最后一次有效下载，且展示实际版本。三个安装包不完整、预发布、HTML 验证页或非法地址不会替换有效快照。
 
-Gitee API 不可用时，服务端会尝试 GitHub 当前 tag 的 Gitee 官方 Release 页面 JSON；不把 API Token 传到该公开页面。GitCode 读取官方 AtomGit API，下载可能使用 `atomgit.com` 或 `gitcode.com`，界面统一标为 GitCode。
+GitHub API 不可用时，服务端会读取官方 `/releases/latest` 跳转来确定稳定 tag，再从该 Release 的公开附件列表提取真实安装包地址；仍须三个安装包完整且通过同一地址校验。这个回退不需要 API Token，也不把 Token 传到网页。Gitee API 不可用时，服务端会尝试 GitHub 当前 tag 的 Gitee 官方 Release 页面 JSON，同样不传 Token。GitCode 读取官方 AtomGit API，下载可能使用 `atomgit.com` 或 `gitcode.com`，界面统一标为 GitCode。
 
 ## 首次使用 Wrangler 部署
 
@@ -28,7 +28,9 @@ npm test
 npm run deploy
 ```
 
-已经登录时无需再次 `login`。默认自动分配 `workers.dev` 域名。首次部署自动创建 KV namespace 并把 ID 写入 `wrangler.jsonc`，该 ID 不是密钥，应保留并提交，确保之后 Git 构建继续使用同一个 namespace。
+已经登录时无需再次 `login`。正式网站为 <https://oc2modmanager.ch3ng.top>，Cloudflare 默认地址为 <https://oc2-mod-manager-web.ch3ng.workers.dev>。生产自定义域名路由和 KV namespace ID 已固定在 `wrangler.jsonc`，后续部署保留同一域名与 namespace。namespace ID 不是密钥。
+
+如果复制项目到另一个 Cloudflare 账号，先移除或替换 `routes` 中的域名，再移除配置里的 namespace ID，让 Wrangler 自动创建本账号的资源；再把部署结果中的新 ID 填回配置。不要误用其他账号的 namespace ID。
 
 `wrangler.jsonc` 已配置静态资源绑定 `ASSETS`、KV 绑定 `DOWNLOADS` 和 `*/15 * * * *` 定时任务。首页和下载接口优先执行 Worker，图片和 Vite 资源直接走 Static Assets。
 
@@ -89,7 +91,7 @@ npm run verify:ui
 线上可在 PowerShell 设置站点地址，再运行只读验收：
 
 ```powershell
-$env:SITE_URL = 'https://你的站点域名'
+$env:SITE_URL = 'https://oc2modmanager.ch3ng.top'
 npm run verify:worker
 npm run verify:ui
 Remove-Item Env:SITE_URL
@@ -107,7 +109,8 @@ npx wrangler kv key get downloads:v1 --binding DOWNLOADS --remote
 
 ## 自定义域名与故障排查
 
-- 自定义域名：Worker **Settings → Domains & Routes → Add → Custom domain**，选择由 Cloudflare 管理的域名。无须在代码里修改下载地址，所有站内链接都是同源相对路径。
+- 自定义域名：`oc2modmanager.ch3ng.top` 已绑定本站 Worker，配置中的 `routes` 保留该绑定。更换域名时同步更新 `routes`，也可在 Worker **Settings → Domains & Routes** 管理；所有站内链接都是同源相对路径。
+- 域名人机验证：启用 Cloudflare 防护时，自动化脚本可能收到带 `cf-mitigated: challenge` 的 403 验证页。此时应区分边缘验证与 Worker 应用错误，真实浏览器正常完成验证后访问；可用默认 `workers.dev` 地址独立验收应用，不把验证页算作首页验收通过。
 - 上游临时失败：保留旧快照继续下载。用户安装后由管理器自动检测更新，不需要特别配置 CDN 缓存策略。
 - 下载慢：在对应按钮右侧选择其他渠道；Gitee / GitCode 可能展示其自身的验证页面，本站不绕过验证或代理安装包。
 - 版本不更新：先查 Cron 日志，再检查三个官方仓库的附件是否完整。某个镜像尚未同步时不会伪造该镜像的新版本地址。

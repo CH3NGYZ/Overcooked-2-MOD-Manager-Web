@@ -71,3 +71,47 @@ test('GitCode uses its query-token API contract and an HTML response never becom
   assert.equal((await fetchRelease('gitcode', env, undefined, fetcher)).version, '2.1.1')
   await assert.rejects(fetchRelease('github', env, undefined, async () => new Response('<html>verification</html>')))
 })
+
+test('GitHub API failure falls back to actual public release attachments without forwarding its token', async () => {
+  const { env } = environment()
+  env.GITHUB_TOKEN = 'test-only-token'
+  const root = `${repositories.github.origin}/${repositories.github.path}`
+  const requests: { url: string; authorization: string | null }[] = []
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input)
+    requests.push({ url, authorization: new Headers(init?.headers).get('Authorization') })
+    if (url === repositories.github.api) return new Response('rate limited', { status: 403 })
+    if (url === `${root}/releases/latest`) {
+      assert.equal(init?.redirect, 'manual')
+      return new Response(null, { status: 302, headers: { Location: `${root}/releases/tag/v2.2.0` } })
+    }
+    assert.equal(url, `${root}/releases/expanded_assets/v2.2.0`)
+    const assets = releasePayload('github', '2.2.0').assets
+    return new Response(assets.map(asset => `<li><a class="download" href="${new URL(asset.browser_download_url).pathname}">${asset.name}</a></li>`).join(''))
+  }
+  const result = await fetchRelease('github', env, undefined, fetcher, checkedAt)
+  assert.equal(result.version, '2.2.0')
+  assert.equal(result.checkedAt, checkedAt)
+  assert.deepEqual(Object.keys(result.assets), [...targets])
+  assert.equal(requests.length, 3)
+  assert.equal(requests[0]!.authorization, `Bearer ${env.GITHUB_TOKEN}`)
+  assert.ok(requests.slice(1).every(request => request.authorization === null))
+})
+
+test('GitHub public fallback rejects external or prerelease redirects and incomplete asset pages', async () => {
+  const { env } = environment()
+  const root = `${repositories.github.origin}/${repositories.github.path}`
+  for (const location of ['https://attacker.example/releases/tag/v2.2.0', `${root}/releases/tag/v2.2.0-beta.1`, `${root}/releases/tag/v2.2.0?token=secret`]) {
+    const fetcher: typeof fetch = async input => String(input) === repositories.github.api
+      ? new Response('rate limited', { status: 403 }) : new Response(null, { status: 302, headers: { Location: location } })
+    await assert.rejects(fetchRelease('github', env, undefined, fetcher, checkedAt))
+  }
+  for (const html of ['<html>verification</html>', `<a href="/${repositories.github.path}/releases/download/v2.2.0/OC2ModManager_2.2.0_x64-setup.exe">Windows</a>`]) {
+    const fetcher: typeof fetch = async input => {
+      if (String(input) === repositories.github.api) return new Response('rate limited', { status: 403 })
+      if (String(input) === `${root}/releases/latest`) return new Response(null, { status: 302, headers: { Location: `${root}/releases/tag/v2.2.0` } })
+      return new Response(html)
+    }
+    await assert.rejects(fetchRelease('github', env, undefined, fetcher, checkedAt))
+  }
+})

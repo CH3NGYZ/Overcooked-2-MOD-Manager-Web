@@ -56,6 +56,29 @@ async function readJson(url: string, headers: Headers, fetcher: typeof fetch): P
   return response.json()
 }
 
+async function fetchGithubReleasePage(fetcher: typeof fetch, checkedAt: string): Promise<ChannelRelease> {
+  const repository = repositories.github
+  const root = `${repository.origin}/${repository.path}`
+  const headers = new Headers({ Accept: 'text/html', 'User-Agent': 'OC2ModManager-Website/1.0' })
+  const latest = await fetcher(`${root}/releases/latest`, { headers, redirect: 'manual', signal: AbortSignal.timeout(20_000) })
+  const location = latest.headers.get('Location')
+  if (latest.status < 300 || latest.status >= 400 || !location) throw new Error('Missing GitHub latest release redirect')
+  const destination = new URL(location, root)
+  const prefix = `/${repository.path}/releases/tag/`
+  const tag = destination.pathname.startsWith(prefix) ? decodeURIComponent(destination.pathname.slice(prefix.length)) : ''
+  if (destination.origin !== repository.origin || destination.search || destination.hash || !/^v?\d+\.\d+\.\d+$/.test(tag)) {
+    throw new Error('Invalid GitHub stable release redirect')
+  }
+  const response = await fetcher(`${root}/releases/expanded_assets/${encodeURIComponent(tag)}`, { headers, signal: AbortSignal.timeout(20_000) })
+  if (!response.ok) throw new Error(`GitHub assets HTTP ${response.status}`)
+  const html = await response.text()
+  const assets = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map(match => {
+    const url = new URL(match[1]!, repository.origin)
+    return { name: decodeURIComponent(url.pathname.split('/').at(-1) ?? ''), browser_download_url: url.toString() }
+  })
+  return parseRelease({ tag_name: tag, assets }, 'github', checkedAt)
+}
+
 export async function fetchRelease(channel: Channel, env: Env, fallbackTag: string | undefined,
   fetcher: typeof fetch = fetch, checkedAt = new Date().toISOString()): Promise<ChannelRelease> {
   const headers = new Headers({ Accept: 'application/json', 'User-Agent': 'OC2ModManager-Website/1.0' })
@@ -68,6 +91,7 @@ export async function fetchRelease(channel: Channel, env: Env, fallbackTag: stri
   try {
     return parseRelease(await readJson(api.toString(), headers, fetcher), channel, checkedAt)
   } catch {
+    if (channel === 'github') return fetchGithubReleasePage(fetcher, checkedAt)
     if (channel !== 'gitee' || !fallbackTag || !/^v?\d+\.\d+\.\d+$/.test(fallbackTag)) throw new Error(`${channel} metadata unavailable`)
     const repository = repositories.gitee
     const page = `${repository.origin}/${repository.path}/releases/tag/${encodeURIComponent(fallbackTag)}`

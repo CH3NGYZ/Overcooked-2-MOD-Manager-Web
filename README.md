@@ -1,0 +1,76 @@
+# OC2 MOD Manager · 官方下载网站
+
+《胡闹厨房2》MOD 管理器的官方下载页。Vue 3 + TypeScript + Vite，部署在 Cloudflare Workers Static Assets；同一个 Worker 提供首页、安装包跳转和定时版本同步。
+
+- 使用管理器的真实总览截图，适配桌面与手机。
+- 支持简体中文、繁体中文、English、日本語、한국어；默认读取浏览器语言，手动选择会保留。
+- 自动识别 Windows / macOS，Mac 分别提供 Apple Silicon 和 Intel 安装包，也可手动切换系统。
+- 简体中文默认 Gitee，其余语言默认 GitHub；每个下载按钮均有 Gitee / GitCode / GitHub 渠道菜单。
+- Cloudflare 每 15 分钟更新 KV 中的下载快照。浏览器不查询 Release API，不下载 `latest.json`，不轮询版本。
+- 保留各渠道最后一次有效版本；临时同步失败仍可下载，管理器启动后自行检测更新。
+
+管理器项目：[CH3NGYZ/Overcooked-2-MOD-Manager](https://github.com/CH3NGYZ/Overcooked-2-MOD-Manager)。网站源码与管理器独立维护。
+
+## 本地运行
+
+需要 Node.js **24.13.0 或更高版本**、npm。代码和测试直接使用 Node 的原生 TypeScript 支持。
+
+```sh
+npm ci
+npm test
+npm run build
+npm run dev:worker
+```
+
+打开 `http://127.0.0.1:8787`，可验证完整 Worker、静态资源和本地 KV。此模式不会读写生产 KV。
+
+开发 Vue 界面时，保持 Worker 运行，再另开终端执行 `npm run dev`，获得 Vite 热更新。Vite 页面使用仓库内置下载快照，下载请求代理到本地 Worker；运行时环境变量和 HTML 注入以 Worker 页面为准。
+
+## 部署
+
+```sh
+npx wrangler whoami
+npm run deploy
+```
+
+Worker 名称为 `oc2-mod-manager-web`。首次部署自动创建 `DOWNLOADS` KV 绑定，之后保留生成的 namespace ID。仓库内置已核验的 `2.1.1` 下载快照，生产 KV 为空也能立即提供下载。
+
+要通过 GitHub 自动部署，在 Cloudflare 的 **Workers & Pages** 中把本仓库连接到该 **Worker**，生产分支选 `main`，构建命令 `npm run build`，部署命令 `npx wrangler deploy`。这是 Workers 项目，不是只上传 `dist` 的静态 Pages 项目；仅部署静态文件会缺失版本同步和下载接口。
+
+完整设置、渠道变量、可选 API Token、自定义域名与故障排查见 [部署与维护](docs/deployment.md)。
+
+## 验证
+
+```sh
+npm test
+npm run build
+npm run check:deploy
+```
+
+保持本地 Worker 运行后，可执行：
+
+```sh
+npm run verify:worker -- --sync
+npm run verify:ui
+```
+
+浏览器验收使用 Playwright Chromium；未安装 Chromium 时尝试本机 Edge，也可运行 `npx playwright install chromium`。覆盖五语 × 六种宽度、Mac 双架构、移动设备、语言偏好、菜单键盘操作与可访问性。截图和测量数据位于不入库的 `artifacts/`。
+
+设置 `SITE_URL` 可验收线上站点；`--sync` 仅允许访问本地 Wrangler 的定时器测试入口，不对外暴露强制同步接口。
+
+## 代码结构
+
+| 目录 | 职责 |
+| --- | --- |
+| `src/components/` | 首页、产品截图、功能、FAQ、导航和页脚 |
+| `src/components/download/` | 系统选择、双架构下载、渠道菜单与焦点交互 |
+| `src/composables/useLocale.ts` | 浏览器语言、手动偏好和页面元信息 |
+| `shared/messages/` | 按文案领域集中维护五语；同一 key 的译文放在一起 |
+| `shared/downloads.ts` | 前后端共用的目标、渠道、版本选择和排序规则 |
+| `shared/sources.ts` | 官方仓库、附件名及下载地址白名单 |
+| `shared/initial-downloads.ts` | 首次部署及 KV 失败时使用的内置快照 |
+| `worker/` | 路由、HTML 数据注入、上游适配、KV 与 Cron |
+| `tests/` | Node 原生测试，覆盖规则与 Worker 真实处理函数 |
+| `scripts/` | 本地 / 线上浏览器与 Worker 验收 |
+
+视觉约定见 [设计说明](docs/design.md)。

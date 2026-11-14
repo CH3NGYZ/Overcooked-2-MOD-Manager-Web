@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { channels, targets } from '../shared/downloads.ts'
+import { repositories } from '../shared/sources.ts'
+import { fetchRelease, parseRelease } from '../worker/releases.ts'
+import { environment, giteePage, releasePayload } from './helpers.ts'
+
+const checkedAt = '2026-11-14T02:00:00Z'
+
+test('three provider response shapes select actual installer attachments', () => {
+  for (const channel of channels) {
+    const payload = releasePayload(channel)
+    payload.assets.unshift({ ...payload.assets[0]!, name: 'source.zip', type: 'source' })
+    const result = parseRelease(payload, channel, checkedAt)
+    assert.equal(result.version, '2.1.1')
+    assert.deepEqual(Object.keys(result.assets), [...targets])
+    assert.equal(result.assets['windows-x64']!.size, 12345)
+  }
+  assert.equal(parseRelease(giteePage(), 'gitee', checkedAt).version, '2.1.1')
+  const giteeApi = releasePayload('gitee')
+  assert.equal(parseRelease({ ...giteeApi, assets: { links: giteeApi.assets } }, 'gitee', checkedAt).version, '2.1.1')
+  const gitcode = releasePayload('gitcode')
+  gitcode.assets.forEach(asset => { asset.type = 'ATTACH_FILE' })
+  assert.equal(parseRelease(gitcode, 'gitcode', checkedAt).version, '2.1.1')
+})
+
+test('partial, prerelease, censored, source-only and non-official assets are rejected', () => {
+  for (const change of [
+    { tag_name: 'v2.1.1-beta.1' }, { prerelease: true }, { draft: true }, { release_status: 'pre' }, { assets: [] },
+  ]) assert.throws(() => parseRelease({ ...releasePayload('github'), ...change }, 'github', checkedAt))
+  const partial = releasePayload('github')
+  partial.assets.pop()
+  assert.throws(() => parseRelease(partial, 'github', checkedAt))
+  const wrongUrl = releasePayload('github')
+  wrongUrl.assets[0]!.browser_download_url = 'https://attacker.example/setup.exe'
+  assert.throws(() => parseRelease(wrongUrl, 'github', checkedAt))
+  const sourceOnly = releasePayload('gitcode')
+  sourceOnly.assets[0]!.type = 'source'
+  assert.throws(() => parseRelease(sourceOnly, 'gitcode', checkedAt))
+  const censored = giteePage()
+  censored.release.release.attach_files[0]!.censor_failed = true
+  assert.throws(() => parseRelease(censored, 'gitee', checkedAt))
+})
+
+test('Gitee falls back from API 403 to the official tag page without forwarding a token', async () => {
+  const { env } = environment()
+  env.GITEE_TOKEN = 'test-token'
+  const requests: { url: string; authorization: string | null }[] = []
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input)
+    requests.push({ url, authorization: new Headers(init?.headers).get('Authorization') })
+    return url === repositories.gitee.api ? new Response('Forbidden', { status: 403 }) : Response.json(giteePage())
+  }
+  const result = await fetchRelease('gitee', env, 'v2.1.1', fetcher, checkedAt)
+  assert.equal(result.version, '2.1.1')
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0]!.authorization, 'token test-token')
+  assert.equal(requests[1]!.authorization, null)
+  assert.equal(requests[1]!.url, `${repositories.gitee.origin}/${repositories.gitee.path}/releases/tag/v2.1.1`)
+})
+
+test('GitCode uses its query-token API contract and an HTML response never becomes release metadata', async () => {
+  const { env } = environment()
+  env.GITCODE_TOKEN = 'test-only-token'
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input))
+    assert.equal(url.searchParams.get('access_token'), 'test-only-token')
+    assert.equal(new Headers(init?.headers).get('Authorization'), null)
+    return Response.json(releasePayload('gitcode'))
+  }
+  assert.equal((await fetchRelease('gitcode', env, undefined, fetcher)).version, '2.1.1')
+  await assert.rejects(fetchRelease('github', env, undefined, async () => new Response('<html>verification</html>')))
+})

@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { channels, defaultChannelOrder, targets } from '../shared/downloads.ts'
+import { initialDownloads } from '../shared/initial-downloads.ts'
+import { repositories } from '../shared/sources.ts'
+import worker, { handleRequest } from '../worker/index.ts'
+import { bootstrapScript, injectHomepage } from '../worker/html.ts'
+import { isSnapshot, readSnapshot, snapshotKey, synchronize } from '../worker/snapshot.ts'
+import { environment, releasePayload } from './helpers.ts'
+
+test('page reads and all nine download redirects never query upstream APIs', async context => {
+  const upstream = context.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected upstream call') })
+  const { env } = environment()
+  const homepage = await handleRequest(new Request('https://example.com/', { headers: { 'Accept-Language': 'ja' } }), env)
+  const html = await homepage.text()
+  assert.equal(homepage.status, 200)
+  assert.match(html, /<html lang="ja">/)
+  assert.match(html, /id="site-bootstrap"/)
+  assert.equal(homepage.headers.has('ETag'), false)
+  for (const target of targets) {
+    for (const channel of channels) {
+      const response = await handleRequest(new Request(`https://example.com/download/${target}/${channel}`), env)
+      assert.equal(response.status, 302)
+      assert.equal(response.headers.get('Location'), initialDownloads.channels[channel]!.assets[target]!.url)
+    }
+  }
+  assert.equal(upstream.mock.callCount(), 0)
+})
+
+test('routing rejects bad download parameters, preserves query redirects and handles HEAD', async () => {
+  const { env } = environment()
+  for (const path of ['/download/linux/github', '/download/windows-x64/unknown', '/download/windows-x64/github/extra']) {
+    assert.equal((await handleRequest(new Request(`https://example.com${path}`), env)).status, 404)
+  }
+  const redirect = await handleRequest(new Request('https://example.com/index.html?lang=en'), env)
+  assert.equal(redirect.status, 308)
+  assert.equal(redirect.headers.get('Location'), '/?lang=en')
+  const head = await handleRequest(new Request('https://example.com/', { method: 'HEAD' }), env)
+  assert.equal(head.status, 200)
+  assert.equal(await head.text(), '')
+  const post = await handleRequest(new Request('https://example.com/', { method: 'POST' }), env)
+  assert.equal(post.status, 405)
+  assert.equal(post.headers.get('Allow'), 'GET, HEAD')
+})
+
+test('unavailable targets return a localized recovery page instead of a guessed download URL', async () => {
+  const saved = structuredClone(initialDownloads)
+  delete saved.channels.gitee!.assets['macos-arm64']
+  const response = await handleRequest(new Request('https://example.com/download/macos-arm64/gitee?lang=ko'), environment(saved).env)
+  assert.equal(response.status, 503)
+  assert.match(await response.text(), /lang="ko"/)
+})
+
+test('bootstrap safely escapes script delimiters and keeps private variables out of HTML', async () => {
+  const bootstrap = { downloads: structuredClone(initialDownloads), channelOrder: defaultChannelOrder }
+  bootstrap.downloads.updatedAt = '</script><script>alert(1)</script>&\u2028'
+  const script = bootstrapScript(bootstrap)
+  assert.equal(script.match(/<\/script>/g)?.length, 1)
+  const content = script.replace(/^<script[^>]*>/, '').replace(/<\/script>$/, '')
+  assert.deepEqual(JSON.parse(content), bootstrap)
+  assert.throws(() => injectHomepage('<html></html>', bootstrap, 'en'))
+  const { env } = environment()
+  env.GITHUB_TOKEN = 'private-test-token'
+  env.DOWNLOAD_CHANNEL_ORDER_ZH_CN = 'gitcode,gitee,github'
+  const html = await (await handleRequest(new Request('https://example.com/'), env)).text()
+  assert.equal(html.includes(env.GITHUB_TOKEN), false)
+  assert.match(html, /"zhCN":\["gitcode","gitee","github"\]/)
+})
+
+test('KV validation rejects invalid destinations and storage failures retain the initial snapshot', async context => {
+  context.mock.method(console, 'error', () => {})
+  assert.equal(isSnapshot(initialDownloads), true)
+  const bad = structuredClone(initialDownloads)
+  bad.channels.gitee!.assets['windows-x64']!.url = 'https://attacker.example/installer.exe'
+  assert.equal(isSnapshot(bad), false)
+  assert.equal(await readSnapshot(environment(bad).env), initialDownloads)
+  const { env } = environment()
+  env.DOWNLOADS.get = async () => { throw new Error('offline') }
+  assert.equal(await readSnapshot(env), initialDownloads)
+})
+
+test('synchronization saves independent mirror versions and retains failed channels', async context => {
+  context.mock.method(console, 'error', () => {})
+  context.mock.method(console, 'log', () => {})
+  const { env, writes } = environment(initialDownloads)
+  const fetcher: typeof fetch = async input => {
+    const url = String(input)
+    if (url === repositories.github.api) return Response.json(releasePayload('github', '2.2.0'))
+    if (url === repositories.gitcode.api) return Response.json(releasePayload('gitcode', '2.1.2'))
+    throw new Error('Gitee unavailable')
+  }
+  const next = await synchronize(env, fetcher)
+  assert.equal(next.channels.github!.version, '2.2.0')
+  assert.equal(next.channels.gitcode!.version, '2.1.2')
+  assert.deepEqual(next.channels.gitee, initialDownloads.channels.gitee)
+  assert.equal(writes.length, 1)
+  assert.deepEqual(writes[0], next)
+  assert.equal((await readSnapshot(env)).channels.github!.version, '2.2.0')
+})
+
+test('a complete upstream failure does not overwrite the last good KV snapshot', async context => {
+  context.mock.method(console, 'error', () => {})
+  context.mock.method(console, 'log', () => {})
+  const { env, writes } = environment(initialDownloads)
+  await synchronize(env, async () => new Response('upstream unavailable', { status: 503 }))
+  assert.equal(writes.length, 0)
+})
+
+test('scheduled entry registers its synchronization promise with the runtime', async context => {
+  context.mock.method(console, 'error', () => {})
+  context.mock.method(console, 'log', () => {})
+  const fetcher: typeof fetch = async input => {
+    const channel = channels.find(channel => String(input) === repositories[channel].api)
+    return channel ? Response.json(releasePayload(channel)) : new Response('not found', { status: 404 })
+  }
+  context.mock.method(globalThis, 'fetch', fetcher)
+  const { env, writes } = environment()
+  const tasks: Promise<unknown>[] = []
+  worker.scheduled({}, env, { waitUntil(task) { tasks.push(task) } })
+  assert.equal(tasks.length, 1)
+  await Promise.all(tasks)
+  assert.equal(writes.length, 1)
+  const stored = await env.DOWNLOADS.get(snapshotKey, 'json')
+  assert.equal(isSnapshot(stored), true)
+})

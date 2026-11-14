@@ -1,0 +1,10 @@
+.*
+!/.github/
+!/.github/**
+!/.gitignore
+node_modules/
+dist/
+coverage/
+artifacts/
+*.tsbuildinfo
+*.log

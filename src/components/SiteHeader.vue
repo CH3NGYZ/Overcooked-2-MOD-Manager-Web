@@ -14,13 +14,13 @@ function changeLanguage(event: Event) {
 <template>
   <header class="site-header">
     <div class="header-content page-width">
-      <a class="brand" href="#" :aria-label="t('product.name')">
+      <a class="brand" :href="`/?lang=${locale}`" :aria-label="t('product.name')">
         <img src="/app-icon.png" width="42" height="42" alt="" />
         <span>{{ t('product.name') }}</span>
       </a>
       <nav class="navigation" :aria-label="t('product.name')">
-        <a class="nav-link" href="#features">{{ t('nav.features') }}</a>
-        <a class="nav-link" href="#faq">{{ t('nav.help') }}</a>
+        <a class="nav-link" :href="`/?lang=${locale}#features`">{{ t('nav.features') }}</a>
+        <a class="nav-link" :href="`/?lang=${locale}#faq`">{{ t('nav.help') }}</a>
         <a class="github-link" :href="projectUrl" target="_blank" rel="noopener noreferrer" :aria-label="t('nav.source')">
           <AppIcon name="github" /><span>GitHub</span>
         </a>

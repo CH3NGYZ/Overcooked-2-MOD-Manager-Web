@@ -5,10 +5,11 @@ import { messages, translate } from '../shared/messages/index.ts'
 import { generalMessages } from '../shared/messages/general.ts'
 import { downloadMessages } from '../shared/messages/download.ts'
 import { featureMessages } from '../shared/messages/features.ts'
+import { privacyMessages } from '../shared/messages/privacy.ts'
 import { detectPlatform } from '../shared/platform.ts'
 
 test('all message keys contain five translations with matching placeholders and no duplicates', () => {
-  const domains = [generalMessages, downloadMessages, featureMessages]
+  const domains = [generalMessages, downloadMessages, featureMessages, privacyMessages]
   assert.equal(Object.keys(messages).length, domains.reduce((total, domain) => total + Object.keys(domain).length, 0))
   for (const [key, table] of Object.entries(messages)) {
     assert.deepEqual(Object.keys(table).sort(), locales.slice().sort(), key)

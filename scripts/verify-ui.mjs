@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import AxeBuilder from '@axe-core/playwright'
+import { translate } from '../shared/messages/index.ts'
+import { privacyAuthor, privacyEmail, privacySections } from '../shared/privacy.ts'
 
 const origin = new URL(process.env.SITE_URL ?? 'http://127.0.0.1:8787').origin
 const browser = await chromium.launch({ headless: true, ...(existsSync(chromium.executablePath()) ? {} : { channel: 'msedge' }) })
@@ -15,7 +17,7 @@ const macAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/53
 
 await mkdir('artifacts', { recursive: true })
 
-async function createPage(language, width, system = 'Windows', touch = 0) {
+async function createPage(language, width, system = 'Windows', touch = 0, path = '/') {
   const context = await browser.newContext({ locale: language, viewport: { width, height: width < 640 ? 844 : 1100 }, userAgent: system === 'Windows' ? windowsAgent : macAgent })
   await context.addInitScript(({ system, touch }) => {
     Object.defineProperty(navigator, 'platform', { get: () => system === 'Windows' ? 'Win32' : 'MacIntel' })
@@ -24,10 +26,18 @@ async function createPage(language, width, system = 'Windows', touch = 0) {
   }, { system, touch })
   const page = await context.newPage()
   page.on('pageerror', error => failures.push(error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') failures.push(message.text())
+  })
+  page.on('requestfailed', request => failures.push(`${request.url()}: ${request.failure()?.errorText}`))
+  page.on('response', response => {
+    if (response.status() >= 400) failures.push(`${response.status()}: ${response.url()}`)
+  })
   page.on('request', request => {
     if (new URL(request.url()).origin !== origin) failures.push(`Unexpected browser request: ${request.url()}`)
   })
-  await page.goto(origin, { waitUntil: 'networkidle' })
+  const response = await page.goto(new URL(path, origin).href, { waitUntil: 'networkidle' })
+  assert.equal(response.status(), 200, path)
   return { page, context }
 }
 
@@ -127,6 +137,67 @@ try {
   await preference.page.getByRole('button', { name: 'Windows', exact: true }).click()
   assert.equal(await preference.page.locator('.download-primary').count(), 1)
   await preference.context.close()
+
+  for (const language of languages) {
+    for (const width of [320, 390, 1440]) {
+      const { page, context } = await createPage(language, width, 'Windows', 0, `/privacy?lang=${language}`)
+      const label = `privacy-${language}-${width}`
+      assert.equal(new URL(page.url()).pathname, '/privacy')
+      assert.equal(await page.locator('html').getAttribute('lang'), language)
+      assert.equal(await page.title(), translate(language, 'privacy.pageTitle'))
+      assert.equal(await page.locator('h1').textContent(), translate(language, 'privacy.title'))
+      assert.equal(await page.locator('.privacy-promise').textContent(), translate(language, 'privacy.promise'))
+      assert.equal(await page.locator('.privacy-section').count(), privacySections.length)
+      assert.ok((await page.locator('.privacy-contact').textContent()).includes(privacyAuthor))
+      assert.equal(await page.locator('.privacy-contact a').getAttribute('href'), `mailto:${privacyEmail}`)
+      assert.equal(await page.locator('.home-link').getAttribute('href'), `/?lang=${language}`)
+      assert.equal(await page.locator('.navigation .nav-link').first().getAttribute('href'), `/?lang=${language}#features`)
+      assert.equal(await page.locator('.preview-image').count(), 0)
+      const measurement = await page.evaluate(label => ({ label, width: innerWidth, documentWidth: document.documentElement.scrollWidth,
+        articleWidth: document.querySelector('.privacy-page').getBoundingClientRect().width,
+        bodyFontSize: getComputedStyle(document.querySelector('.privacy-section p')).fontSize,
+        policyLinkHeight: document.querySelector('.footer-links a').getBoundingClientRect().height,
+        clippedText: [...document.querySelectorAll('.privacy-page p, .privacy-page dd, .privacy-page h1, .privacy-page h2')].filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.textContent),
+      }), label)
+      measurements.push(measurement)
+      assert.ok(measurement.documentWidth <= width, label)
+      assert.ok(measurement.policyLinkHeight >= 44, `${label}: footer link hit target`)
+      assert.equal(measurement.bodyFontSize, '16px')
+      assert.deepEqual(measurement.clippedText, [], label)
+      if (language === 'zh-CN' && width !== 320) {
+        const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+        await writeFile(`artifacts/axe-${label}.json`, `${JSON.stringify(audit, null, 2)}\n`)
+        assert.deepEqual(audit.violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) })), [], label)
+        await page.screenshot({ path: `artifacts/privacy-${width === 1440 ? 'desktop' : 'mobile'}.png`, fullPage: true, animations: 'disabled' })
+      }
+      if (language === 'en' && width === 390) await page.screenshot({ path: 'artifacts/privacy-mobile-en.png', fullPage: true, animations: 'disabled' })
+      await context.close()
+    }
+  }
+
+  const navigation = await createPage('zh-CN', 1280)
+  await navigation.page.locator('.footer-links a[href^="/privacy"]').click()
+  await navigation.page.locator('h1#privacy-title').waitFor()
+  await navigation.page.locator('select').selectOption('en')
+  assert.equal(await navigation.page.title(), translate('en', 'privacy.pageTitle'))
+  assert.equal(await navigation.page.locator('.privacy-promise').textContent(), translate('en', 'privacy.promise'))
+  await navigation.page.reload({ waitUntil: 'networkidle' })
+  assert.equal(await navigation.page.title(), translate('en', 'privacy.pageTitle'))
+  await navigation.page.keyboard.press('Tab')
+  assert.equal(await navigation.page.locator('.skip-link').evaluate(element => element === document.activeElement), true)
+  await navigation.page.keyboard.press('Enter')
+  assert.equal(await navigation.page.locator('main').evaluate(element => element === document.activeElement), true)
+  await navigation.page.locator('.navigation .nav-link').first().click()
+  await navigation.page.locator('#features').waitFor()
+  assert.equal(new URL(navigation.page.url()).hash, '#features')
+  assert.equal(await navigation.page.locator('html').getAttribute('lang'), 'en')
+  await navigation.page.goBack({ waitUntil: 'networkidle' })
+  await navigation.page.locator('.home-link').click()
+  await navigation.page.locator('#download').waitFor()
+  assert.equal(new URL(navigation.page.url()).pathname, '/')
+  await navigation.page.goto(`${origin}/privacy/?lang=zh-CN`, { waitUntil: 'networkidle' })
+  assert.equal(await navigation.page.locator('h1').textContent(), translate('zh-CN', 'privacy.title'))
+  await navigation.context.close()
 
   assert.deepEqual(failures, [], 'Browser errors and unexpected outgoing requests')
   await writeFile('artifacts/ui-verification.json', `${JSON.stringify({ origin, browser: browser.version(), viewports: measurements.length, measurements, browserErrors: failures, accessibilityViolations: 0 }, null, 2)}\n`)

@@ -1,6 +1,7 @@
 import type { SiteBootstrap } from '../shared/downloads.ts'
 import { requestLocale, type Locale } from '../shared/locale.ts'
 import { translate } from '../shared/messages/index.ts'
+import { pageMessages, type Page } from '../shared/pages.ts'
 
 export function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -13,13 +14,17 @@ export function bootstrapScript(bootstrap: SiteBootstrap): string {
   return `<script id="site-bootstrap" type="application/json">${json}</script>`
 }
 
-export function injectHomepage(html: string, bootstrap: SiteBootstrap, locale: Locale): string {
+export function injectPage(html: string, bootstrap: SiteBootstrap, locale: Locale, page: Page = 'home'): string {
   if (!html.includes('<!--site-bootstrap-->')) throw new Error('Missing site bootstrap placeholder')
+  const metadata = pageMessages[page]
   return html.replace('<!--site-bootstrap-->', () => bootstrapScript(bootstrap))
     .replace('<html lang="zh-CN">', `<html lang="${locale}">`)
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(translate(locale, 'page.title'))}</title>`)
-    .replace(/(<meta name="description" content=")[^"]*("\s*\/?>)/,
-      (_match, prefix: string, suffix: string) => `${prefix}${escapeHtml(translate(locale, 'page.description'))}${suffix}`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(translate(locale, metadata.title))}</title>`)
+    .replace(/(<meta (?:name="description"|property="og:description") content=")[^"]*("\s*\/?>)/g,
+      (_match, prefix: string, suffix: string) => `${prefix}${escapeHtml(translate(locale, metadata.description))}${suffix}`)
+    .replace(/(<meta property="og:title" content=")[^"]*("\s*\/?>)/,
+      (_match, prefix: string, suffix: string) => `${prefix}${escapeHtml(translate(locale, metadata.title))}${suffix}`)
+    .replace(/<link rel="preload" as="image" href="\/manager-overview.png"\s*\/?>/, match => page === 'privacy' ? '' : match)
 }
 
 export function unavailableResponse(request: Request): Response {

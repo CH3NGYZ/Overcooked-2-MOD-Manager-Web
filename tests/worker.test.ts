@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { channels, defaultChannelOrder, targets } from '../shared/downloads.ts'
 import { initialDownloads } from '../shared/initial-downloads.ts'
+import { locales } from '../shared/locale.ts'
+import { translate } from '../shared/messages/index.ts'
 import { repositories } from '../shared/sources.ts'
 import worker, { handleRequest } from '../worker/index.ts'
-import { bootstrapScript, injectHomepage } from '../worker/html.ts'
+import { bootstrapScript, injectPage } from '../worker/html.ts'
 import { isSnapshot, readSnapshot, snapshotKey, synchronize } from '../worker/snapshot.ts'
 import { environment, releasePayload } from './helpers.ts'
 
@@ -43,6 +45,37 @@ test('routing rejects bad download parameters, preserves query redirects and han
   assert.equal(post.headers.get('Allow'), 'GET, HEAD')
 })
 
+test('privacy URLs serve localized policy metadata and HEAD without querying upstream APIs', async context => {
+  const upstream = context.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected upstream call') })
+  const { env } = environment()
+  for (const locale of locales) {
+    for (const path of ['/privacy', '/privacy/']) {
+      const response = await handleRequest(new Request(`https://example.com${path}?lang=${locale}`), env)
+      const html = await response.text()
+      assert.equal(response.status, 200)
+      assert.match(html, new RegExp(`<html lang="${locale}">`))
+      assert.ok(html.includes(`<title>${translate(locale, 'privacy.pageTitle')}</title>`))
+      assert.ok(html.includes(`content="${translate(locale, 'privacy.promise')}"`))
+      assert.match(html, /id="site-bootstrap"/)
+      assert.equal(response.headers.has('ETag'), false)
+    }
+  }
+  const head = await handleRequest(new Request('https://example.com/privacy', { method: 'HEAD' }), env)
+  assert.equal(head.status, 200)
+  assert.equal(await head.text(), '')
+  assert.equal(upstream.mock.callCount(), 0)
+})
+
+test('privacy metadata replaces homepage social previews and removes its image preload', () => {
+  const bootstrap = { downloads: initialDownloads, channelOrder: defaultChannelOrder }
+  const html = '<html lang="zh-CN"><title>Home</title><meta name="description" content="Home"><meta property="og:title" content="Home"><meta property="og:description" content="Home"><link rel="preload" as="image" href="/manager-overview.png" /><!--site-bootstrap--></html>'
+  const privacy = injectPage(html, bootstrap, 'en', 'privacy')
+  assert.ok(privacy.includes(`<meta property="og:title" content="${translate('en', 'privacy.pageTitle')}">`))
+  assert.ok(privacy.includes(`<meta property="og:description" content="${translate('en', 'privacy.promise')}">`))
+  assert.equal(privacy.includes('rel="preload"'), false)
+  assert.ok(injectPage(html, bootstrap, 'en').includes('rel="preload"'))
+})
+
 test('unavailable targets return a localized recovery page instead of a guessed download URL', async () => {
   const saved = structuredClone(initialDownloads)
   delete saved.channels.gitee!.assets['macos-arm64']
@@ -58,7 +91,7 @@ test('bootstrap safely escapes script delimiters and keeps private variables out
   assert.equal(script.match(/<\/script>/g)?.length, 1)
   const content = script.replace(/^<script[^>]*>/, '').replace(/<\/script>$/, '')
   assert.deepEqual(JSON.parse(content), bootstrap)
-  assert.throws(() => injectHomepage('<html></html>', bootstrap, 'en'))
+  assert.throws(() => injectPage('<html></html>', bootstrap, 'en'))
   const { env } = environment()
   env.GITHUB_TOKEN = 'private-test-token'
   env.DOWNLOAD_CHANNEL_ORDER_ZH_CN = 'gitcode,gitee,github'

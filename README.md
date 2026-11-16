@@ -12,6 +12,7 @@ Cloudflare 默认地址：[oc2-mod-manager-web.ch3ng.workers.dev](https://oc2-mo
 - 简体中文默认 Gitee，其余语言默认 GitHub；每个下载按钮均有 Gitee / GitCode / GitHub 渠道菜单。
 - Cloudflare 每 15 分钟更新 KV 中的下载快照。浏览器不查询 Release API，不下载 `latest.json`，不轮询版本。
 - 保留各渠道最后一次有效版本；临时同步失败仍可下载，管理器启动后自行检测更新。
+- 页脚提供五语[隐私政策](https://oc2modmanager.ch3ng.top/privacy?lang=zh-CN)，声明管理器不会上传任何个人文件，用户主动上传地图的情况除外；列明作者 Azhe是阿哲 及联系邮箱。
 
 管理器项目：[CH3NGYZ/Overcooked-2-MOD-Manager](https://github.com/CH3NGYZ/Overcooked-2-MOD-Manager)。网站源码与管理器独立维护。
 
@@ -66,7 +67,7 @@ npm run verify:ui
 
 | 目录 | 职责 |
 | --- | --- |
-| `src/components/` | 首页、产品截图、功能、FAQ、导航和页脚 |
+| `src/components/` | 首页、隐私政策、产品截图、功能、FAQ、导航和页脚 |
 | `src/components/download/` | 系统选择、双架构下载、渠道菜单与焦点交互 |
 | `src/composables/useLocale.ts` | 浏览器语言、手动偏好和页面元信息 |
 | `shared/messages/` | 按文案领域集中维护五语；同一 key 的译文放在一起 |

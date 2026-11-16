@@ -1,6 +1,7 @@
 import { inject, provide, readonly, shallowRef, watch, type InjectionKey } from 'vue'
 import { detectLocale, isLocale, type Locale } from '../../shared/locale.ts'
 import { translate, type MessageKey } from '../../shared/messages/index.ts'
+import { pageMessages, type Page } from '../../shared/pages.ts'
 
 const preferenceKey = 'oc2-web-language'
 
@@ -14,7 +15,7 @@ function initialLocale(): Locale {
   return detectLocale(navigator.languages.length ? navigator.languages : [navigator.language])
 }
 
-function createLocale() {
+function createLocale(page: Page) {
   const locale = shallowRef<Locale>(initialLocale())
   const t = (key: MessageKey, parameters?: Record<string, string>) => translate(locale.value, key, parameters)
 
@@ -27,11 +28,12 @@ function createLocale() {
   }
 
   watch(locale, value => {
+    const metadata = pageMessages[page]
     document.documentElement.lang = value
-    document.title = t('page.title')
-    document.querySelector('meta[name="description"]')?.setAttribute('content', t('page.description'))
-    document.querySelector('meta[property="og:title"]')?.setAttribute('content', t('page.title'))
-    document.querySelector('meta[property="og:description"]')?.setAttribute('content', t('page.description'))
+    document.title = t(metadata.title)
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t(metadata.description))
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', t(metadata.title))
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', t(metadata.description))
   }, { immediate: true })
 
   return { locale: readonly(locale), setLocale, t }
@@ -39,8 +41,8 @@ function createLocale() {
 
 const localeKey: InjectionKey<ReturnType<typeof createLocale>> = Symbol('site-locale')
 
-export function provideLocale() {
-  const state = createLocale()
+export function provideLocale(page: Page = 'home') {
+  const state = createLocale(page)
   provide(localeKey, state)
   return state
 }

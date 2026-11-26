@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { channels, targets } from '../shared/downloads.ts'
+import { translate } from '../shared/messages/index.ts'
 import { isSnapshot } from '../worker/snapshot.ts'
 
 const origin = new URL(process.env.SITE_URL ?? 'http://127.0.0.1:8787').origin
@@ -22,6 +23,15 @@ async function readHomepage(language = 'en') {
 const { html, bootstrap } = await readHomepage('ja-JP')
 assert.match(html, /<html lang="ja">/)
 results.push({ check: 'HTML injection and request language', passed: true })
+
+const thanks = await fetch(`${origin}/thanks?channel=gitee&lang=zh-CN&start=1`)
+assert.equal(thanks.status, 200)
+const thanksHtml = await thanks.text()
+assert.ok(thanksHtml.includes(`<title>${translate('zh-CN', 'download.thanksTitle')}</title>`))
+assert.match(thanksHtml, /id="site-bootstrap"/)
+assert.doesNotMatch(thanksHtml, /<link rel="preload" as="image" href="\/manager-overview\.png"/)
+assert.equal((await fetch(`${origin}/thanks/`, { method: 'HEAD' })).status, 200)
+results.push({ check: 'Windows thank-you route, localization and HEAD', passed: true })
 
 for (const target of targets) {
   for (const channel of channels) {

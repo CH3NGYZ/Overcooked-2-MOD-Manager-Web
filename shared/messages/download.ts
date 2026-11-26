@@ -2,6 +2,7 @@ import type { MessageTable } from '../locale.ts'
 
 export const downloadMessages = {
   'download.windows': { 'zh-CN': 'Windows 下载', 'zh-TW': 'Windows 下載', en: 'Download for Windows', ja: 'Windows 版', ko: 'Windows 다운로드' },
+  'download.store': { 'zh-CN': '从 Microsoft 商店获取', 'zh-TW': '從 Microsoft Store 取得', en: 'Get it on Microsoft Store', ja: 'Microsoft Store で入手', ko: 'Microsoft Store에서 받기' },
   'download.arm': { 'zh-CN': 'Apple Silicon', 'zh-TW': 'Apple Silicon', en: 'Apple Silicon', ja: 'Apple Silicon', ko: 'Apple Silicon' },
   'download.intel': { 'zh-CN': 'Intel', 'zh-TW': 'Intel', en: 'Intel', ja: 'Intel', ko: 'Intel' },
   'download.alternatives': { 'zh-CN': '{platform} 备用下载渠道', 'zh-TW': '{platform} 備用下載管道', en: 'Alternative {platform} downloads', ja: '{platform} の別のダウンロード先', ko: '{platform} 다른 다운로드 경로' },
@@ -15,6 +16,33 @@ export const downloadMessages = {
   'download.platforms': { 'zh-CN': '选择电脑系统', 'zh-TW': '選擇電腦系統', en: 'Choose your operating system', ja: 'OS を選択', ko: '운영 체제 선택' },
   'download.all': { 'zh-CN': '全部版本', 'zh-TW': '全部版本', en: 'All versions', ja: 'すべて', ko: '전체 버전' },
   'download.unavailable': { 'zh-CN': '暂不可用', 'zh-TW': '暫時無法使用', en: 'Unavailable', ja: '利用できません', ko: '이용 불가' },
+  'download.thanksTitle': { 'zh-CN': '感谢您下载', 'zh-TW': '感謝您下載', en: 'Thanks for downloading', ja: 'ダウンロードありがとうございます', ko: '다운로드해 주셔서 감사합니다' },
+  'download.thanksDescription': {
+    'zh-CN': 'Windows 安装包会通过浏览器下载。如果没有自动开始，请点击下方按钮。',
+    'zh-TW': 'Windows 安裝檔會透過瀏覽器下載。如果沒有自動開始，請點選下方按鈕。',
+    en: 'Your browser downloads the Windows installer. If it doesn’t start automatically, use the button below.',
+    ja: 'Windows インストーラーはブラウザーからダウンロードされます。自動で始まらない場合は、下のボタンを押してください。',
+    ko: 'Windows 설치 파일은 브라우저에서 다운로드됩니다. 자동으로 시작되지 않으면 아래 버튼을 눌러 주세요.',
+  },
+  'download.retry': { 'zh-CN': '手动下载', 'zh-TW': '手動下載', en: 'Download manually', ja: '手動でダウンロード', ko: '수동으로 다운로드' },
+  'download.guideTitle': { 'zh-CN': '在浏览器右上角查看下载', 'zh-TW': '在瀏覽器右上角查看下載', en: 'Find your file in browser downloads', ja: 'ブラウザー右上でダウンロードを確認', ko: '브라우저 오른쪽 위에서 다운로드 확인' },
+  'download.guideIntro': {
+    'zh-CN': '如果 Microsoft Edge 提示「通常不会下载」，请先确认文件和下载来源可信，再按以下步骤操作：',
+    'zh-TW': '如果 Microsoft Edge 顯示「通常不會下載」，請先確認檔案與下載來源可信，再依照以下步驟操作：',
+    en: 'If Microsoft Edge says the file isn’t commonly downloaded, first make sure you trust the file and its source. Then:',
+    ja: 'Microsoft Edge で「一般的にダウンロードされていません」と表示されたら、ファイルと入手元を信頼できることを確認してから、次の手順に進んでください。',
+    ko: 'Microsoft Edge에서 일반적으로 다운로드되지 않는 파일이라는 메시지가 표시되면, 먼저 파일과 다운로드 출처를 신뢰할 수 있는지 확인하세요.',
+  },
+  'download.guideKeep': {
+    'zh-CN': '点击下载项右侧的三个点「…」，选择「保留」。', 'zh-TW': '點選下載項目右側的三個點「…」，選擇「保留」。',
+    en: 'Select the three dots (…) next to the download, then select “Keep”.',
+    ja: 'ダウンロード項目の右にある「…」をクリックし、「保存」を選択します。', ko: '다운로드 항목 오른쪽의 점 세 개(…)를 누른 다음 ‘유지’를 선택하세요.',
+  },
+  'download.guideKeepAnyway': {
+    'zh-CN': '再点击「删除」右侧的小三角，选择「仍然保留」。', 'zh-TW': '再點選「刪除」右側的小三角形，選擇「仍要保留」。',
+    en: 'Select the arrow next to “Delete”, then select “Keep anyway”.',
+    ja: '「削除」の右にある矢印をクリックし、「保持する」を選択します。', ko: '‘삭제’ 오른쪽 화살표를 누른 다음 ‘그래도 유지’를 선택하세요.',
+  },
   'channel.gitee': { 'zh-CN': '中国大陆 · Gitee', 'zh-TW': '中國大陸 · Gitee', en: 'Mainland China · Gitee', ja: '中国本土 · Gitee', ko: '중국 본토 · Gitee' },
   'channel.gitcode': { 'zh-CN': '中国大陆 · GitCode', 'zh-TW': '中國大陸 · GitCode', en: 'Mainland China · GitCode', ja: '中国本土 · GitCode', ko: '중국 본토 · GitCode' },
   'channel.github': { 'zh-CN': '国际 · GitHub', 'zh-TW': '國際 · GitHub', en: 'International · GitHub', ja: 'グローバル · GitHub', ko: '글로벌 · GitHub' },

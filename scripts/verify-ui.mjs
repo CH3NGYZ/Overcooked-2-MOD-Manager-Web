@@ -3,13 +3,18 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import AxeBuilder from '@axe-core/playwright'
+import { downloadPath } from '../shared/downloads.ts'
 import { translate } from '../shared/messages/index.ts'
 import { privacyAuthor, privacyEmail, privacySections } from '../shared/privacy.ts'
+import { assetFilename, isOfficialDownload } from '../shared/sources.ts'
 
 const origin = new URL(process.env.SITE_URL ?? 'http://127.0.0.1:8787').origin
 const browser = await chromium.launch({ headless: true, ...(existsSync(chromium.executablePath()) ? {} : { channel: 'msedge' }) })
 const failures = []
 const measurements = []
+const downloadChecks = []
+const attachmentRequests = new WeakSet()
+const storeUrl = 'https://apps.microsoft.com/detail/9NLFR35B3R1X'
 const widths = [320, 390, 768, 1280, 1440, 1920]
 const languages = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko']
 const windowsAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/144.0.0.0 Safari/537.36'
@@ -25,20 +30,27 @@ async function createPage(language, width, system = 'Windows', touch = 0, path =
     Object.defineProperty(navigator, 'maxTouchPoints', { get: () => touch })
   }, { system, touch })
   const page = await context.newPage()
+  const installerRequests = []
   page.on('pageerror', error => failures.push(error.message))
   page.on('console', message => {
     if (message.type() === 'error') failures.push(message.text())
   })
-  page.on('requestfailed', request => failures.push(`${request.url()}: ${request.failure()?.errorText}`))
+  page.on('requestfailed', request => {
+    const error = request.failure()?.errorText
+    if (error === 'net::ERR_ABORTED' && attachmentRequests.has(request)) return
+    failures.push(`${request.url()}: ${error}`)
+  })
   page.on('response', response => {
     if (response.status() >= 400) failures.push(`${response.status()}: ${response.url()}`)
   })
   page.on('request', request => {
-    if (new URL(request.url()).origin !== origin) failures.push(`Unexpected browser request: ${request.url()}`)
+    const url = new URL(request.url())
+    if (url.origin !== origin) failures.push(`Unexpected browser request: ${request.url()}`)
+    else if (url.pathname.startsWith('/download/')) installerRequests.push(url.pathname)
   })
   const response = await page.goto(new URL(path, origin).href, { waitUntil: 'networkidle' })
   assert.equal(response.status(), 200, path)
-  return { page, context }
+  return { page, context, installerRequests }
 }
 
 async function measure(page, label) {
@@ -47,16 +59,29 @@ async function measure(page, label) {
     const image = document.querySelector('.preview-image')
     const imageRect = image.getBoundingClientRect()
     const titleRect = title.getBoundingClientRect()
+    const storeLink = document.querySelector('.store-link')
+    const storeRect = storeLink?.getBoundingClientRect()
+    const installerRect = document.querySelector('[data-target="windows-x64"] .download-primary')?.getBoundingClientRect()
     return { label, width: innerWidth, documentWidth: document.documentElement.scrollWidth, locale: document.documentElement.lang,
       title: { x: titleRect.x, width: titleRect.width, height: titleRect.height, lineHeight: parseFloat(getComputedStyle(title).lineHeight) },
       image: { width: imageRect.width, height: imageRect.height, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight },
       buttons: [...document.querySelectorAll('.download-primary')].map(button => ({ href: button.getAttribute('href'), width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height })),
+      store: storeRect ? { x: storeRect.x, y: storeRect.y, width: storeRect.width, height: storeRect.height } : null,
+      windowsInstaller: installerRect ? { x: installerRect.x, y: installerRect.y, height: installerRect.height } : null,
     }
   }, label)
   assert.ok(result.documentWidth <= result.width, `Horizontal overflow: ${label} (${result.documentWidth}/${result.width})`)
   assert.ok(result.image.naturalWidth > 0, `Screenshot must load: ${label}`)
   assert.ok(Math.abs(result.image.width / result.image.height - 1898 / 1350) < .002, `Screenshot must keep its full aspect ratio: ${label}`)
   assert.ok(result.buttons.every(button => button.height >= 44 && button.width >= 150), `Download hit targets: ${label}`)
+  if (result.windowsInstaller) {
+    assert.ok(result.store?.height >= 44 && result.store.width >= 44, `Store hit target: ${label}`)
+    if (result.width >= 768) {
+      assert.ok(result.store.x + result.store.width <= result.windowsInstaller.x, `Store must be left of installer: ${label}`)
+      assert.ok(result.store.y < result.windowsInstaller.y + result.windowsInstaller.height && result.store.y + result.store.height > result.windowsInstaller.y,
+        `Store and installer must share a row: ${label}`)
+    }
+  } else assert.equal(result.store, null, `Store belongs with the Windows installer: ${label}`)
   if (result.width >= 1280) assert.ok(result.title.height < result.title.lineHeight * 1.5, `Desktop title should stay on one line: ${label}`)
   measurements.push(result)
 }
@@ -87,6 +112,76 @@ async function verifyMenu(page) {
   await page.waitForFunction(() => document.querySelector('[role="menu"]') === null)
 }
 
+function assertThanksUrl(href, channel, language, starting) {
+  const url = new URL(href, origin)
+  assert.equal(url.pathname, '/thanks')
+  assert.equal(url.origin, origin)
+  assert.equal(url.searchParams.get('channel'), channel)
+  assert.equal(url.searchParams.get('lang'), language)
+  assert.equal(url.searchParams.get('start'), starting ? '1' : null)
+}
+
+async function watchInstaller(page, channel, language) {
+  const requests = []
+  const endpoint = new URL(downloadPath('windows-x64', channel, language), origin)
+  await page.route(url => url.origin === origin && url.pathname.startsWith('/download/windows-x64/'), async route => {
+    try {
+      assert.equal(route.request().url(), endpoint.href)
+      assert.notEqual(route.request().frame(), page.mainFrame(), 'Installer request must not replace the thank-you page')
+      const response = await route.fetch({ maxRedirects: 0 })
+      assert.equal(response.status(), 302, 'Real Worker must provide the installer redirect')
+      const location = response.headers().location
+      const filename = new URL(location).pathname.split('/').at(-1)
+      const version = /^OC2ModManager_(\d+\.\d+\.\d+)_x64-setup\.exe$/.exec(filename)?.[1]
+      assert.ok(version, 'Windows installer filename must identify its version')
+      const tag = decodeURIComponent(new URL(location).pathname.split('/').at(-2))
+      assert.ok(isOfficialDownload(channel, location, tag, assetFilename('windows-x64', version)), location)
+      requests.push({ status: response.status(), location, filename })
+      attachmentRequests.add(route.request())
+      await route.fulfill({ headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${filename}"` }, body: 'Browser test attachment; not an executable.' })
+    } catch (error) {
+      failures.push(error.message)
+      await route.abort()
+    }
+  })
+  return requests
+}
+
+async function assertDownload(page, link, requests) {
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), link.click()])
+  assert.equal(download.suggestedFilename(), requests.at(-1)?.filename)
+  assert.equal(await download.failure(), null)
+}
+
+async function measureThanks(page, label, language) {
+  const guide = page.locator('.download-guide')
+  const title = page.locator('#download-thanks-title')
+  await title.waitFor()
+  assert.equal(await page.title(), translate(language, 'download.thanksTitle'))
+  assert.equal(await title.textContent(), translate(language, 'download.thanksTitle'))
+  assert.equal(await guide.getByText(translate(language, 'download.guideTitle'), { exact: true }).count(), 1)
+  const guideText = await guide.innerText()
+  for (const key of ['download.guideKeep', 'download.guideKeepAnyway']) assert.ok(guideText.includes(translate(language, key)), label)
+  assert.equal(await page.locator('.preview-image').count(), 0)
+  const result = await page.evaluate(label => {
+    const guide = document.querySelector('.download-guide').getBoundingClientRect()
+    const title = document.querySelector('#download-thanks-title').getBoundingClientRect()
+    const retry = document.querySelector('.download-retry').getBoundingClientRect()
+    return { label, width: innerWidth, documentWidth: document.documentElement.scrollWidth, locale: document.documentElement.lang,
+      guide: { x: guide.x, y: guide.y, width: guide.width, height: guide.height },
+      title: { x: title.x, y: title.y }, retry: { width: retry.width, height: retry.height },
+      clippedText: [...document.querySelectorAll('.download-guide p, .download-guide li, #download-thanks-title')]
+        .filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.textContent),
+    }
+  }, label)
+  measurements.push(result)
+  assert.ok(result.documentWidth <= result.width, `Horizontal overflow: ${label}`)
+  assert.ok(result.guide.x >= 0 && result.guide.x + result.guide.width <= result.width, `Guide must fit: ${label}`)
+  assert.ok(result.retry.height >= 44, `Retry hit target: ${label}`)
+  assert.deepEqual(result.clippedText, [], label)
+  if (result.width >= 1280) assert.ok(result.guide.x > result.width / 2 && result.guide.y < 240, `Guide must be near top right: ${label}`)
+}
+
 try {
   for (const language of languages) {
     for (const width of widths) {
@@ -94,7 +189,11 @@ try {
       const label = `${language}-${width}-windows`
       assert.equal(await page.locator('html').getAttribute('lang'), language)
       const source = language === 'zh-CN' ? 'gitee' : 'github'
-      assert.match(await page.locator('.download-primary').getAttribute('href'), new RegExp(`/windows-x64/${source}`))
+      assertThanksUrl(await page.locator('.download-primary').getAttribute('href'), source, language, true)
+      const store = page.getByRole('link', { name: translate(language, 'download.store'), exact: true })
+      assert.equal(await store.getAttribute('href'), storeUrl)
+      assert.equal(await store.getAttribute('target'), '_blank')
+      assert.match(await store.getAttribute('rel'), /\bnoopener\b/)
       await measure(page, label)
       if (language === 'zh-CN' && [390, 1440].includes(width)) {
         await verifyMenu(page)
@@ -111,6 +210,10 @@ try {
     assert.equal(await page.locator('.download-primary').count(), 2)
     assert.equal(await page.locator('[data-target="macos-arm64"]').count(), 1)
     assert.equal(await page.locator('[data-target="macos-x64"]').count(), 1)
+    for (const target of ['macos-arm64', 'macos-x64']) {
+      const href = await page.locator(`[data-target="${target}"] .download-primary`).getAttribute('href')
+      assert.equal(href, downloadPath(target, language === 'zh-CN' ? 'gitee' : 'github', language))
+    }
     await measure(page, `${language}-macos`)
     await verifyMenu(page)
     await page.locator('.download-toggle').last().click()
@@ -127,7 +230,7 @@ try {
   const preference = await createPage('zh-CN', 1280)
   await preference.page.locator('select').selectOption('en')
   assert.equal(await preference.page.locator('html').getAttribute('lang'), 'en')
-  assert.match(await preference.page.locator('.download-primary').getAttribute('href'), /\/github\?lang=en$/)
+  assertThanksUrl(await preference.page.locator('.download-primary').getAttribute('href'), 'github', 'en', true)
   await preference.page.goto(origin, { waitUntil: 'networkidle' })
   assert.equal(await preference.page.locator('html').getAttribute('lang'), 'en', 'Manual language must persist')
   await preference.page.getByRole('button', { name: 'macOS', exact: true }).click()
@@ -137,6 +240,65 @@ try {
   await preference.page.getByRole('button', { name: 'Windows', exact: true }).click()
   assert.equal(await preference.page.locator('.download-primary').count(), 1)
   await preference.context.close()
+
+  for (const channel of ['gitee', 'gitcode', 'github']) {
+    const language = 'zh-CN'
+    const width = channel === 'gitee' ? 1440 : 390
+    const { page, context } = await createPage(language, width)
+    try {
+      const popups = []
+      page.on('popup', popup => popups.push(popup.url()))
+      const requests = await watchInstaller(page, channel, language)
+      const fromMenu = channel !== 'gitee'
+      if (fromMenu) await page.locator('.download-toggle').click()
+      const link = fromMenu ? page.getByRole('menuitem', { name: translate(language, `channel.${channel}`) }) : page.locator('.download-primary')
+      assertThanksUrl(await link.getAttribute('href'), channel, language, true)
+      await assertDownload(page, link, requests)
+      assertThanksUrl(page.url(), channel, language, false)
+      const label = `thanks-${language}-${width}-${channel}`
+      await measureThanks(page, label, language)
+      assert.equal(requests.length, 1, 'Initial click starts exactly one download')
+      await page.reload({ waitUntil: 'networkidle' })
+      assert.equal(requests.length, 1, 'Refreshing the thank-you page must not download again')
+      const retry = page.locator('.download-retry')
+      assert.equal(await retry.getAttribute('href'), downloadPath('windows-x64', channel, language))
+      await assertDownload(page, retry, requests)
+      assert.equal(requests.length, 2, 'A manual retry starts only one additional download')
+      assertThanksUrl(page.url(), channel, language, false)
+      downloadChecks.push({ label, channel, fromMenu, requests })
+      if (channel !== 'github') {
+        const audit = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+        await writeFile(`artifacts/axe-${label}.json`, `${JSON.stringify(audit, null, 2)}\n`)
+        assert.deepEqual(audit.violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) })), [], label)
+        await page.screenshot({ path: `artifacts/${label}.png`, fullPage: true, animations: 'disabled' })
+      }
+      await page.goBack({ waitUntil: 'networkidle' })
+      await page.locator('#download').waitFor()
+      assert.equal(new URL(page.url()).pathname, '/')
+      assert.deepEqual(popups, [], 'The site must not open new tabs for installer downloads')
+    } finally {
+      await context.close()
+    }
+  }
+
+  for (const language of languages) {
+    const { page, context, installerRequests } = await createPage(language, 320, 'Windows', 0, `/thanks?channel=github&lang=${language}`)
+    try {
+      await measureThanks(page, `thanks-${language}-320-direct`, language)
+      assert.deepEqual(installerRequests, [], 'Direct links must not auto-download')
+    } finally {
+      await context.close()
+    }
+  }
+
+  const invalid = await createPage('zh-CN', 390, 'Windows', 0, '/thanks?channel=https%3A%2F%2Fexample.org&lang=zh-CN&start=1')
+  try {
+    await invalid.page.getByText(translate('zh-CN', 'error.title'), { exact: true }).waitFor()
+    assert.equal(await invalid.page.locator('iframe, .download-retry').count(), 0)
+    assert.deepEqual(invalid.installerRequests, [], 'Invalid channel must not request an installer')
+  } finally {
+    await invalid.context.close()
+  }
 
   for (const language of languages) {
     for (const width of [320, 390, 1440]) {
@@ -200,8 +362,8 @@ try {
   await navigation.context.close()
 
   assert.deepEqual(failures, [], 'Browser errors and unexpected outgoing requests')
-  await writeFile('artifacts/ui-verification.json', `${JSON.stringify({ origin, browser: browser.version(), viewports: measurements.length, measurements, browserErrors: failures, accessibilityViolations: 0 }, null, 2)}\n`)
-  console.log(JSON.stringify({ origin, viewports: measurements.length, browserErrors: failures.length, accessibilityViolations: 0, evidence: 'artifacts/ui-verification.json' }))
+  await writeFile('artifacts/ui-verification.json', `${JSON.stringify({ origin, browser: browser.version(), viewports: measurements.length, measurements, downloadChecks, browserErrors: failures, accessibilityViolations: 0 }, null, 2)}\n`)
+  console.log(JSON.stringify({ origin, viewports: measurements.length, downloadChannels: downloadChecks.length, browserErrors: failures.length, accessibilityViolations: 0, evidence: 'artifacts/ui-verification.json' }))
 } finally {
   await browser.close()
 }

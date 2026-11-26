@@ -7,6 +7,7 @@ export const repositories = {
 } as const
 
 export const projectUrl = `${repositories.github.origin}/${repositories.github.path}`
+export const microsoftStoreUrl = 'https://apps.microsoft.com/detail/9NLFR35B3R1X'
 
 export function assetFilename(target: DownloadTarget, version: string): string {
   const suffixes = { 'windows-x64': 'x64-setup.exe', 'macos-arm64': 'aarch64.dmg', 'macos-x64': 'x64.dmg' }

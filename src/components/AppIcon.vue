@@ -1,5 +1,5 @@
 <script setup lang="ts">
-export type IconName = 'windows' | 'apple' | 'chevron' | 'globe' | 'github' | 'download' | 'package' | 'map' | 'palette' | 'chef' | 'check' | 'arrow' | 'spark'
+export type IconName = 'windows' | 'apple' | 'chevron' | 'globe' | 'github' | 'store' | 'download' | 'package' | 'map' | 'palette' | 'chef' | 'check' | 'arrow' | 'spark'
 defineProps<{ name: IconName }>()
 </script>
 
@@ -16,6 +16,7 @@ defineProps<{ name: IconName }>()
   <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path v-if="name === 'chevron'" d="m7 10 5 5 5-5" />
     <g v-else-if="name === 'globe'"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" /></g>
+    <g v-else-if="name === 'store'"><path d="M4 7h16v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Zm5 0V6a3 3 0 0 1 6 0v1" /><path fill="currentColor" stroke="none" d="M8 11h3.25v3.25H8zm4.75 0H16v3.25h-3.25zM8 15.75h3.25V19H8zm4.75 0H16V19h-3.25z" /></g>
     <path v-else-if="name === 'download'" d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
     <g v-else-if="name === 'package'"><path d="m12 3 9 5v9l-9 5-9-5V8l9-5Zm0 10v9M3 8l9 5 9-5M8 5l9 5v4" /></g>
     <path v-else-if="name === 'map'" d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" />

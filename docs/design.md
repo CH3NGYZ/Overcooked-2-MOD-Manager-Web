@@ -9,8 +9,8 @@
 
          一站式MOD管理，全免费、超便捷
                 产品介绍
-             [下载主按钮 | v]
-                来源 / 版本
+        [Microsoft Store] [Windows 下载 | v]
+                              来源 / 版本
            Windows   macOS   全部版本
 
           完整的管理器总览截图
@@ -26,6 +26,7 @@
 ```
 
 - 主要操作始终是下载；Windows、Mac 双架构共享下载组件。
+- Microsoft Store 位于 Windows 安装包左侧；空间不足时上下排列，并随 Windows 下载一起显示。Windows 安装包在感谢页启动下载，Edge 提示在桌面右上、窄屏正文下方，不遮挡主要操作。
 - 桌面标题一行；手机换行。只有桌面参考图，手机布局是本项目的适配方案。
 - 320、390、768、1280、1440、1920px 验证无横向溢出。
 - 保留真实截图的完整比例，不裁切、不重绘管理器内容。
@@ -63,8 +64,9 @@
 | `src/composables/useLocale.ts` | 语言检测、偏好保存、页面元信息 |
 | `src/components/SiteHeader.vue` | 导航及原生语言选择 |
 | `src/components/HeroSection.vue` | 标题、说明和下载区排版 |
-| `src/components/download/DownloadPanel.vue` | 系统检测、手动切换系统 |
+| `src/components/download/DownloadPanel.vue` | 系统检测、手动切换系统、Microsoft Store 入口 |
 | `src/components/download/SplitDownload.vue` | 推荐渠道、下载菜单及焦点生命周期 |
+| `src/components/download/DownloadThanks.vue` | Windows 安装包的一次性下载、浏览器提示与手动重试 |
 | `src/components/ProductPreview.vue` | 完整截图与图片说明 |
 | `src/components/FeatureSection.vue` | 四项功能介绍 |
 | `src/components/FaqSection.vue` | 原生 details 问答 |

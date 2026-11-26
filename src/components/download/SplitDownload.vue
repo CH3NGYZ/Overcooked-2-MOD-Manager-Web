@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
-import { downloadPath, preferredChannel, type Channel, type DownloadSnapshot, type DownloadTarget } from '../../../shared/downloads.ts'
+import { downloadEntryPath, preferredChannel, type Channel, type DownloadSnapshot, type DownloadTarget } from '../../../shared/downloads.ts'
 import { useLocale } from '../../composables/useLocale.ts'
 import AppIcon from '../AppIcon.vue'
 
@@ -14,14 +14,14 @@ const recommended = computed(() => preferredChannel(props.snapshot, props.target
 const release = computed(() => recommended.value ? props.snapshot.channels[recommended.value] : undefined)
 const label = computed(() => t(props.target === 'windows-x64' ? 'download.windows' : props.target === 'macos-arm64' ? 'download.arm' : 'download.intel'))
 const platformLabel = computed(() => props.target === 'windows-x64' ? 'Windows' : `macOS ${label.value}`)
-const primaryHref = computed(() => recommended.value ? downloadPath(props.target, recommended.value, locale.value) : undefined)
+const primaryHref = computed(() => recommended.value ? downloadEntryPath(props.target, recommended.value, locale.value) : undefined)
 const options = computed(() => props.order.map(channel => {
   const entry = props.snapshot.channels[channel]
   return {
     channel,
     available: Boolean(entry?.assets[props.target]),
     version: entry?.version,
-    href: entry?.assets[props.target] ? downloadPath(props.target, channel, locale.value) : undefined,
+    href: entry?.assets[props.target] ? downloadEntryPath(props.target, channel, locale.value) : undefined,
   }
 }))
 
@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.download-option { position: relative; width: 280px; max-width: 100%; text-align: center; }
+.download-option { position: relative; width: var(--download-width); max-width: 100%; text-align: center; }
 .split-button { display: flex; align-items: stretch; color: white; border-radius: var(--radius-control); background: var(--color-ink); box-shadow: 0 5px 0 #f4a300, 0 12px 28px #17181b12; }
 .download-primary { display: flex; align-items: center; justify-content: center; gap: .75rem; flex: 1; min-width: 0; min-height: 64px; padding: .875rem .75rem; border-radius: var(--radius-control) 0 0 var(--radius-control); font-size: 1.0625rem; font-weight: 600; transition: background .15s; }
 .download-primary svg { width: 1.5rem; height: 1.5rem; }
@@ -124,7 +124,6 @@ onBeforeUnmount(() => {
 .recommended-label { border-radius: .375rem; padding: .25rem .375rem; background: #fff0cf; color: #7d4d00; font-size: .6875rem; white-space: nowrap; }
 .channel-arrow { width: 1rem; height: 1rem; color: var(--color-muted); }
 @media (max-width: 640px) {
-  .download-option { width: 288px; }
-  .channel-menu { width: 288px; }
+  .channel-menu { width: var(--download-width); }
 }
 </style>

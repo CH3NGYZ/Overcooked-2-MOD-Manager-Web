@@ -24,7 +24,7 @@ export function injectPage(html: string, bootstrap: SiteBootstrap, locale: Local
       (_match, prefix: string, suffix: string) => `${prefix}${escapeHtml(translate(locale, metadata.description))}${suffix}`)
     .replace(/(<meta property="og:title" content=")[^"]*("\s*\/?>)/,
       (_match, prefix: string, suffix: string) => `${prefix}${escapeHtml(translate(locale, metadata.title))}${suffix}`)
-    .replace(/<link rel="preload" as="image" href="\/manager-overview.png"\s*\/?>/, match => page === 'privacy' ? '' : match)
+    .replace(/<link rel="preload" as="image" href="\/manager-overview.png"\s*\/?>/, match => page === 'home' ? match : '')
 }
 
 export function unavailableResponse(request: Request): Response {

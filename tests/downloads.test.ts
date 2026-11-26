@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { channels, compareVersions, defaultChannelOrder, downloadPath, latestVersion, parseChannelOrder, preferredChannel, resolveChannelOrder } from '../shared/downloads.ts'
+import { channels, compareVersions, defaultChannelOrder, downloadEntryPath, downloadPath, latestVersion, parseChannelOrder, preferredChannel, resolveChannelOrder } from '../shared/downloads.ts'
 import { initialDownloads } from '../shared/initial-downloads.ts'
 import { isOfficialDownload } from '../shared/sources.ts'
 
@@ -55,4 +55,13 @@ test('only exact official attachment paths can be stored as download destination
     }
   }
   assert.equal(downloadPath('macos-arm64', 'gitcode', 'zh-CN'), '/download/macos-arm64/gitcode?lang=zh-CN')
+})
+
+test('only Windows download links open a thank-you page with the selected channel and language', () => {
+  for (const channel of channels) {
+    assert.equal(downloadEntryPath('windows-x64', channel, 'zh-TW'), `/thanks?channel=${channel}&lang=zh-TW&start=1`)
+    for (const target of ['macos-arm64', 'macos-x64'] as const) {
+      assert.equal(downloadEntryPath(target, channel, 'ja'), downloadPath(target, channel, 'ja'))
+    }
+  }
 })

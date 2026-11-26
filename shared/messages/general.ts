@@ -10,6 +10,7 @@ export const generalMessages = {
   'nav.source': { 'zh-CN': '查看源码', 'zh-TW': '檢視原始碼', en: 'View source', ja: 'ソースを見る', ko: '소스 보기' },
   'nav.language': { 'zh-CN': '网页语言', 'zh-TW': '網頁語言', en: 'Website language', ja: '表示言語', ko: '표시 언어' },
   'nav.skip': { 'zh-CN': '跳转到下载', 'zh-TW': '跳至下載', en: 'Skip to downloads', ja: 'ダウンロードへ移動', ko: '다운로드로 건너뛰기' },
+  'nav.skipMain': { 'zh-CN': '跳转到正文', 'zh-TW': '跳至本文', en: 'Skip to main content', ja: '本文へ移動', ko: '본문으로 건너뛰기' },
   'hero.title': { 'zh-CN': '一站式MOD管理，全免费、超便捷', 'zh-TW': '一站式MOD管理，全免費、超便利', en: 'All your mods. All free. All in one.', ja: 'MOD 管理をひとつに。無料で、手軽に。', ko: 'MOD 관리를 한곳에서, 무료로 간편하게' },
   'hero.description': { 'zh-CN': '专为《胡闹厨房2》打造，让每一次联机都轻松开场。', 'zh-TW': '專為《胡鬧廚房2》打造，讓每一次連線都輕鬆開場。', en: 'Made for Overcooked! 2. Less setup, more time cooking together.', ja: 'Overcooked! 2 のために。準備は手軽に、みんなで料理を楽しもう。', ko: 'Overcooked! 2를 위해 만들었습니다. 준비는 간단하게, 함께 요리하는 시간은 더 길게.' },
   'preview.alt': { 'zh-CN': 'OC2 MOD 管理器总览，展示 MOD 框架、自制地图框架及在线和本地内容管理', 'zh-TW': 'OC2 MOD 管理器總覽，顯示 MOD 框架、自製地圖框架及線上與本機內容管理', en: 'OC2 MOD Manager overview with mod and custom map frameworks, online downloads and local content', ja: 'MOD とカスタムマップのフレームワーク、オンライン・ローカルコンテンツを表示した管理画面', ko: 'MOD 및 커스텀 맵 프레임워크, 온라인 다운로드와 로컬 콘텐츠가 표시된 관리 화면' },

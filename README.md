@@ -10,6 +10,7 @@ Cloudflare 默认地址：[oc2-mod-manager-web.ch3ng.workers.dev](https://oc2-mo
 - 支持简体中文、繁体中文、English、日本語、한국어；默认读取浏览器语言，手动选择会保留。
 - 自动识别 Windows / macOS，Mac 分别提供 Apple Silicon 和 Intel 安装包，也可手动切换系统。
 - 简体中文默认 Gitee，其余语言默认 GitHub；每个下载按钮均有 Gitee / GitCode / GitHub 渠道菜单。
+- Windows 下载先打开五语感谢页，再从所选渠道启动安装包下载；页面提供 Edge 下载提示和手动重试。也可在首页直接前往 Microsoft Store。macOS 仍直接下载。
 - Cloudflare 每 15 分钟更新 KV 中的下载快照。浏览器不查询 Release API，不下载 `latest.json`，不轮询版本。
 - 保留各渠道最后一次有效版本；临时同步失败仍可下载，管理器启动后自行检测更新。
 - 页脚提供五语[隐私政策](https://oc2modmanager.ch3ng.top/privacy?lang=zh-CN)，声明管理器不会上传任何个人文件，用户主动上传地图的情况除外；列明作者 Azhe是阿哲 及联系邮箱。
@@ -59,7 +60,7 @@ npm run verify:worker -- --sync
 npm run verify:ui
 ```
 
-浏览器验收使用 Playwright Chromium；未安装 Chromium 时尝试本机 Edge，也可运行 `npx playwright install chromium`。覆盖五语 × 六种宽度、Mac 双架构、移动设备、语言偏好、菜单键盘操作与可访问性。截图和测量数据位于不入库的 `artifacts/`。
+浏览器验收使用 Playwright Chromium；未安装 Chromium 时尝试本机 Edge，也可运行 `npx playwright install chromium`。覆盖五语 × 六种宽度、Windows 感谢页与商店入口、Mac 双架构、移动设备、语言偏好、菜单键盘操作与可访问性。自动化验证 Worker 跳转后用测试附件触发浏览器下载，不运行安装包。截图和测量数据位于不入库的 `artifacts/`。
 
 设置 `SITE_URL` 可验收线上站点；`--sync` 仅允许访问本地 Wrangler 的定时器测试入口，不对外暴露强制同步接口。
 

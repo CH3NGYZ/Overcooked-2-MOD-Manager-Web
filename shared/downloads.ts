@@ -1,5 +1,8 @@
+import type { Locale } from './locale.ts'
+
 export const channels = ['gitee', 'gitcode', 'github'] as const
 export const targets = ['windows-x64', 'macos-arm64', 'macos-x64'] as const
+export const downloadThanksRoute = '/thanks'
 export type Channel = typeof channels[number]
 export type DownloadTarget = typeof targets[number]
 
@@ -96,4 +99,10 @@ export function preferredChannel(snapshot: DownloadSnapshot, target: DownloadTar
 export function downloadPath(target: DownloadTarget, channel: Channel, locale?: string): string {
   const path = `/download/${target}/${channel}`
   return locale ? `${path}?lang=${encodeURIComponent(locale)}` : path
+}
+
+export function downloadEntryPath(target: DownloadTarget, channel: Channel, locale: Locale): string {
+  if (target !== 'windows-x64') return downloadPath(target, channel, locale)
+  const query = new URLSearchParams({ channel, lang: locale, start: '1' })
+  return `${downloadThanksRoute}?${query}`
 }

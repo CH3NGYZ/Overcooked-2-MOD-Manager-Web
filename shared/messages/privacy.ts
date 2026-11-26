@@ -11,9 +11,6 @@ export const privacyMessages = {
   'privacy.home': {
     'zh-CN': '返回首页', 'zh-TW': '返回首頁', en: 'Back to home', ja: 'ホームに戻る', ko: '홈으로 돌아가기',
   },
-  'privacy.skip': {
-    'zh-CN': '跳转到隐私政策', 'zh-TW': '跳至隱私權政策', en: 'Skip to privacy policy', ja: 'プライバシーポリシーへ移動', ko: '개인정보 처리방침으로 건너뛰기',
-  },
   'privacy.updated': {
     'zh-CN': '最后更新', 'zh-TW': '最後更新', en: 'Last updated', ja: '最終更新日', ko: '최종 수정일',
   },

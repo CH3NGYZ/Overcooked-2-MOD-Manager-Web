@@ -66,14 +66,37 @@ test('privacy URLs serve localized policy metadata and HEAD without querying ups
   assert.equal(upstream.mock.callCount(), 0)
 })
 
-test('privacy metadata replaces homepage social previews and removes its image preload', () => {
+test('secondary pages replace homepage social previews and remove its image preload', () => {
   const bootstrap = { downloads: initialDownloads, channelOrder: defaultChannelOrder }
   const html = '<html lang="zh-CN"><title>Home</title><meta name="description" content="Home"><meta property="og:title" content="Home"><meta property="og:description" content="Home"><link rel="preload" as="image" href="/manager-overview.png" /><!--site-bootstrap--></html>'
-  const privacy = injectPage(html, bootstrap, 'en', 'privacy')
-  assert.ok(privacy.includes(`<meta property="og:title" content="${translate('en', 'privacy.pageTitle')}">`))
-  assert.ok(privacy.includes(`<meta property="og:description" content="${translate('en', 'privacy.promise')}">`))
-  assert.equal(privacy.includes('rel="preload"'), false)
+  for (const [page, title, description] of [
+    ['privacy', 'privacy.pageTitle', 'privacy.promise'],
+    ['thanks', 'download.thanksTitle', 'download.thanksDescription'],
+  ] as const) {
+    const result = injectPage(html, bootstrap, 'en', page)
+    assert.ok(result.includes(`<meta property="og:title" content="${translate('en', title)}">`))
+    assert.ok(result.includes(`<meta property="og:description" content="${translate('en', description)}">`))
+    assert.equal(result.includes('rel="preload"'), false)
+  }
   assert.ok(injectPage(html, bootstrap, 'en').includes('rel="preload"'))
+})
+
+test('thank-you URLs serve localized HTML without contacting release hosts', async context => {
+  const upstream = context.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected upstream call') })
+  const { env } = environment()
+  for (const locale of locales) {
+    const response = await handleRequest(new Request(`https://example.com/thanks?channel=gitee&lang=${locale}&start=1`), env)
+    const html = await response.text()
+    assert.equal(response.status, 200)
+    assert.match(html, new RegExp(`<html lang="${locale}">`))
+    assert.ok(html.includes(`<title>${translate(locale, 'download.thanksTitle')}</title>`))
+    assert.match(html, /id="site-bootstrap"/)
+    assert.equal(response.headers.has('Location'), false)
+  }
+  const head = await handleRequest(new Request('https://example.com/thanks/', { method: 'HEAD' }), env)
+  assert.equal(head.status, 200)
+  assert.equal(await head.text(), '')
+  assert.equal(upstream.mock.callCount(), 0)
 })
 
 test('unavailable targets return a localized recovery page instead of a guessed download URL', async () => {

@@ -39,6 +39,7 @@ onMounted(() => {
         <li>{{ t('download.guideKeep') }}</li>
         <li>{{ t('download.guideKeepAnyway') }}</li>
       </ol>
+      <img class="download-guide-demo" src="/edge-download-guide.gif" width="532" height="718" alt="" />
     </aside>
     <iframe v-if="installerHref" :name="frameName" :src="automaticHref" :title="t('download.windows')" sandbox="allow-downloads" hidden />
   </article>
@@ -63,6 +64,7 @@ onMounted(() => {
 .download-guide p { margin-top: .75rem; color: var(--color-muted); font-size: .9375rem; }
 .download-guide ol { margin: .75rem 0 0; padding-inline-start: 1.5rem; font-size: .9375rem; }
 .download-guide li + li { margin-top: .375rem; }
+.download-guide-demo { display: block; width: 100%; height: auto; margin-top: 1rem; border-radius: var(--radius-control); }
 @media (max-width: 740px) {
   .thanks-page { grid-template-columns: 1fr; gap: 1.75rem; }
   .thanks-summary { padding-block: 0; }

@@ -4,6 +4,7 @@ export const channels = ['gitee', 'gitcode', 'github'] as const
 export const targets = ['windows-x64', 'macos-arm64', 'macos-x64'] as const
 export const downloadThanksRoute = '/thanks'
 export type Channel = typeof channels[number]
+export type DownloadChannel = Channel | 'latest'
 export type DownloadTarget = typeof targets[number]
 
 export interface DownloadAsset {
@@ -32,7 +33,6 @@ export interface ChannelOrder {
 }
 
 export interface SiteBootstrap {
-  downloads: DownloadSnapshot
   channelOrder: ChannelOrder
 }
 
@@ -96,12 +96,12 @@ export function preferredChannel(snapshot: DownloadSnapshot, target: DownloadTar
     ?? order.find(channel => snapshot.channels[channel]?.assets[target])
 }
 
-export function downloadPath(target: DownloadTarget, channel: Channel, locale?: string): string {
+export function downloadPath(target: DownloadTarget, channel: DownloadChannel, locale?: string): string {
   const path = `/download/${target}/${channel}`
   return locale ? `${path}?lang=${encodeURIComponent(locale)}` : path
 }
 
-export function downloadEntryPath(target: DownloadTarget, channel: Channel, locale: Locale): string {
+export function downloadEntryPath(target: DownloadTarget, channel: DownloadChannel, locale: Locale): string {
   if (target !== 'windows-x64') return downloadPath(target, channel, locale)
   const query = new URLSearchParams({ channel, lang: locale, start: '1' })
   return `${downloadThanksRoute}?${query}`

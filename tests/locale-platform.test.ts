@@ -19,7 +19,7 @@ test('all message keys contain five translations with matching placeholders and 
       assert.deepEqual(parameters(table[locale]), parameters(table.en), `${key}:${locale}`)
     }
   }
-  assert.equal(translate('en', 'download.version', { version: '2.1.1' }), 'Version 2.1.1')
+  assert.equal(translate('en', 'download.alternatives', { platform: 'Windows' }), 'Alternative Windows downloads')
 })
 
 test('browser language detection handles Chinese scripts and regions and unsupported languages', () => {

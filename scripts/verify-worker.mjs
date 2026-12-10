@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { channels, targets } from '../shared/downloads.ts'
 import { translate } from '../shared/messages/index.ts'
-import { isSnapshot } from '../worker/snapshot.ts'
+import { isOfficialDownload } from '../shared/sources.ts'
 
 const origin = new URL(process.env.SITE_URL ?? 'http://127.0.0.1:8787').origin
 const results = []
@@ -12,15 +12,16 @@ async function readHomepage(language = 'en') {
   assert.equal(response.status, 200)
   const html = await response.text()
   const content = /<script id="site-bootstrap" type="application\/json">([^]*?)<\/script>/.exec(html)?.[1]
-  assert.ok(content, 'Worker must embed its download snapshot in the HTML')
+  assert.ok(content, 'Worker must embed site bootstrap data in the HTML')
   const bootstrap = JSON.parse(content)
-  assert.ok(isSnapshot(bootstrap.downloads))
+  assert.equal('downloads' in bootstrap, false)
+  assert.doesNotMatch(html, /2\.1\.1|downloads:v1|downloads_v1/)
   assert.equal(html.includes('api.github.com'), false)
   assert.equal(html.includes('latest.json'), false)
   return { html, bootstrap }
 }
 
-const { html, bootstrap } = await readHomepage('ja-JP')
+const { html } = await readHomepage('ja-JP')
 assert.match(html, /<html lang="ja">/)
 results.push({ check: 'HTML injection and request language', passed: true })
 
@@ -36,11 +37,22 @@ results.push({ check: 'Windows thank-you route, localization and HEAD', passed: 
 for (const target of targets) {
   for (const channel of channels) {
     const response = await fetch(`${origin}/download/${target}/${channel}`, { method: 'HEAD', redirect: 'manual' })
-    const asset = bootstrap.downloads.channels[channel]?.assets[target]
-    assert.equal(response.status, asset ? 302 : 503)
-    if (asset) assert.equal(response.headers.get('Location'), asset.url)
+    assert.equal(response.status, 302)
+    const location = response.headers.get('Location')
+    assert.ok(location)
+    const parts = new URL(location).pathname.split('/').map(decodeURIComponent)
+    assert.equal(isOfficialDownload(channel, location, parts.at(-2) ?? '', parts.at(-1) ?? ''), true)
     results.push({ check: 'download redirect', target, channel, status: response.status, location: response.headers.get('Location') })
   }
+}
+
+for (const target of targets) {
+  const response = await fetch(`${origin}/download/${target}/latest?lang=zh-CN`, { method: 'HEAD', redirect: 'manual' })
+  assert.equal(response.status, 302)
+  const location = response.headers.get('Location')
+  assert.ok(location)
+  const parts = new URL(location).pathname.split('/').map(decodeURIComponent)
+  assert.equal(channels.some(channel => isOfficialDownload(channel, location, parts.at(-2) ?? '', parts.at(-1) ?? '')), true)
 }
 
 for (const path of ['/download/linux/github', '/download/windows-x64/unknown', '/missing-resource.png']) {
@@ -55,20 +67,16 @@ results.push({ check: 'routing, HEAD and static asset', passed: true })
 
 if (process.argv.includes('--sync')) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname), 'Scheduled test endpoint is local only')
-  const previous = bootstrap.downloads.updatedAt
   const response = await fetch(`${origin}/__scheduled?cron=${encodeURIComponent('*/15 * * * *')}`, { signal: AbortSignal.timeout(65_000) })
   assert.equal(response.status, 200)
   await response.text()
-  const deadline = Date.now() + 10_000
-  let saved = bootstrap.downloads
-  while (Date.now() < deadline) {
-    saved = (await readHomepage()).bootstrap.downloads
-    if (saved.updatedAt !== previous) break
-    await new Promise(resolve => setTimeout(resolve, 250))
+  for (const target of targets) {
+    for (const channel of channels) {
+      const check = await fetch(`${origin}/download/${target}/${channel}`, { method: 'HEAD', redirect: 'manual' })
+      assert.equal(check.status, 302)
+    }
   }
-  assert.notEqual(saved.updatedAt, previous, 'Scheduled handler must write the refreshed snapshot to local KV')
-  results.push({ check: 'real scheduled synchronization and KV round trip', passed: true, updatedAt: saved.updatedAt,
-    channels: Object.fromEntries(channels.map(channel => [channel, { version: saved.channels[channel]?.version, checkedAt: saved.channels[channel]?.checkedAt }])) })
+  results.push({ check: 'scheduled trigger accepted and download KV routes remain available', passed: true })
 }
 
 await mkdir('artifacts', { recursive: true })

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.13.0" },
+  "engines": { "node": ">=24.11.0" },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "dev:worker": "wrangler dev --ip 127.0.0.1 --port 8787 --test-scheduled",

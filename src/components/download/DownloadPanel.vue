@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import type { ChannelOrder, DownloadSnapshot, DownloadTarget } from '../../../shared/downloads.ts'
+import type { ChannelOrder, DownloadTarget } from '../../../shared/downloads.ts'
 import { detectPlatform, type Platform } from '../../../shared/platform.ts'
 import { microsoftStoreUrl } from '../../../shared/sources.ts'
 import { useLocale } from '../../composables/useLocale.ts'
 import AppIcon from '../AppIcon.vue'
 import SplitDownload from './SplitDownload.vue'
 
-const props = defineProps<{ snapshot: DownloadSnapshot; channelOrder: ChannelOrder }>()
+const props = defineProps<{ channelOrder: ChannelOrder }>()
 const { locale, t } = useLocale()
 const platform = shallowRef<Platform>(detectPlatform(navigator))
 const order = computed(() => locale.value === 'zh-CN' ? props.channelOrder.zhCN : props.channelOrder.default)
@@ -26,7 +26,7 @@ const platforms = ['windows', 'macos', 'other'] as const
           <AppIcon name="store" />
           <span>{{ t('download.store') }}</span>
         </a>
-        <SplitDownload :target="target" :snapshot="snapshot" :order="order" />
+        <SplitDownload :target="target" :order="order" />
       </div>
     </div>
     <p class="support-note">{{ t(supportKey) }}</p>

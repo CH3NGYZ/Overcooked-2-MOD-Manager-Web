@@ -1,18 +1,19 @@
-# Cloudflare 部署与维护
+# Cloudflare 与 EdgeOne 部署与维护
 
 ## 架构
 
 ```text
-浏览器 ── GET / ────────────── Worker ── 读 KV 快照 ── 注入 HTML ── Vue
-浏览器 ── /download/目标/渠道 ── Worker ── 读 KV 快照 ── 302 ── 官方安装包
-Cloudflare Cron（15 分钟） ──── Worker ── 官方 Release 元数据 ── 更新 KV
+浏览器 ── GET / ───────────────────────────── 静态页面
+浏览器 ── /download/目标/渠道 ── 当前平台函数 ── 读当前平台 KV ── 302 ── 官方安装包
+Cloudflare Cron（15 分钟） ───── Worker ── 官方 Release 元数据 ── 写 Cloudflare KV
+EdgeOne schedule（每天） ─ Edge Function ── 官方 Release 元数据 ── 写 EdgeOne KV
 ```
 
-普通首页访问、切换语言、展开下载菜单和点击下载均不查询上游 Release API，也不请求 `latest.json`。浏览器使用 HTML 内的 `site-bootstrap` 数据；只有 Cron 更新服务端版本快照。
+首页、切换语言和展开渠道菜单不读取 KV，也不查询上游 Release API。用户点击下载后，平台函数才读取该平台 KV 并返回官方附件的 302 跳转。
 
 下载目标固定为 `windows-x64`、`macos-arm64`、`macos-x64`，渠道固定为 `gitee`、`gitcode`、`github`。下载接口只接受这些组合，只跳转到 `shared/sources.ts` 登记的官方仓库附件，不接受任意 URL。
 
-KV key 是 `downloads:v1`，记录各渠道真实版本、tag、检查时间、发布时间和三个安装包地址。GitHub 稳定 Release 是最新版基准；推荐按钮优先选择已同步该版本的渠道。菜单仍保留其他渠道最后一次有效下载，且展示实际版本。三个安装包不完整、预发布、HTML 验证页或非法地址不会替换有效快照。
+Cloudflare KV key 是 `downloads:v1`；EdgeOne KV key 是 `downloads_v1`，使用 EdgeOne 支持的字母、数字和下划线。两个命名空间各自保存快照，不跨平台复制。GitHub 稳定 Release 是最新版基准；推荐按钮优先选择同版本的可用渠道。三个安装包不完整、预发布、HTML 验证页或非法地址不会替换有效快照。
 
 GitHub API 不可用时，服务端会读取官方 `/releases/latest` 跳转来确定稳定 tag，再从该 Release 的公开附件列表提取真实安装包地址；仍须三个安装包完整且通过同一地址校验。这个回退不需要 API Token，也不把 Token 传到网页。Gitee API 不可用时，服务端会尝试 GitHub 当前 tag 的 Gitee 官方 Release 页面 JSON，同样不传 Token。GitCode 读取官方 AtomGit API，下载可能使用 `atomgit.com` 或 `gitcode.com`，界面统一标为 GitCode。
 
@@ -46,6 +47,14 @@ npm run deploy
 6. 保留已有 `DOWNLOADS` namespace ID。先查看预览，再触发生产构建；后续 `main` 提交会按 Cloudflare 的 Git 集成部署。
 
 Wrangler 直接部署已可独立上线；连接 GitHub 是后续自动构建方式，不能把“源码已推送”和“Cloudflare 已连接 Git”混为同一状态。
+
+## EdgeOne Makers
+
+项目根目录的 `edgeone.json` 配置 `npm ci`、`npm run build`、`dist`、Node.js `24.11.0` 和每日定时同步。在 Makers 导入同一 Git 仓库后，创建 KV 命名空间，并在生产项目的 **KV 存储** 中绑定为 `DOWNLOADS`。EdgeOne Functions 按绑定变量名直接访问 KV 全局变量，代码中的 `edge-functions/env.ts` 使用 `DOWNLOADS` 全局绑定，传入的 `env.DOWNLOADS` 只作为本地测试回退。预览环境若绑定独立命名空间，需要等该环境自己的定时任务写入快照。
+
+页面加载不会读取 KV，也不会把版本号写进 HTML。点击主下载按钮会请求 `/download/<目标>/latest`，EdgeOne Function 从自己的 `DOWNLOADS` KV 读取快照、按语言选择最新可用渠道，再跳转到官方安装包。渠道菜单里的每个渠道也会在点击时从同一个 KV 读取对应地址。
+
+Makers 的定时任务每天北京时间 02:00 调用 `/api/cron/sync`。Edge Function 自己请求 Release 元数据，校验后写入 EdgeOne KV；Cloudflare 的 15 分钟 Cron 独立更新 Cloudflare KV，不需要设置跨平台 Token 或同步 URL。EdgeOne KV 尚无快照时，下载端会使用代码内置的初始快照。同步路由通过 KV 时间戳限制为每 23 小时最多执行一次，为每日定时任务的实际触发偏差留出余量。
 
 ## 调整默认渠道
 
@@ -97,7 +106,7 @@ npm run verify:ui
 Remove-Item Env:SITE_URL
 ```
 
-Worker 验收只检查首页、图片、路由和九个安装包 302，不下载或运行安装器。UI 验收截图与 JSON 写入本地 `artifacts/`。生产站点不开放 `/__scheduled`，手动同步仅用于本地 Wrangler。
+Worker 验收检查首页不含版本或快照、页面 bootstrap 不读取 KV、九个固定渠道及三个 latest 下载路由返回官方附件 302、图片和路由；`--sync` 仅触发本地 Wrangler 定时测试入口并确认下载路由仍可用，不宣称线上 Cron 或 KV 写入已验证。单元测试会单独检查 KV 写入。UI 验收覆盖五种语言、56 个视口、渠道下载及可访问性；截图与 JSON 写入本地 `artifacts/`。生产站点不开放 `/__scheduled`，手动同步仅用于本地 Wrangler。
 
 确认后台 Cron 实际运行时，可在 Cloudflare **Observability** 中查看 `downloads_sync_complete`，或读取生产 KV：
 

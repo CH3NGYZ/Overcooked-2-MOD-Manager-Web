@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { SiteBootstrap } from '../../shared/downloads.ts'
+import type { ChannelOrder } from '../../shared/downloads.ts'
 import { useLocale } from '../composables/useLocale.ts'
 import DownloadPanel from './download/DownloadPanel.vue'
 import AppIcon from './AppIcon.vue'
 
-defineProps<{ bootstrap: SiteBootstrap }>()
+defineProps<{ channelOrder: ChannelOrder }>()
 const { t } = useLocale()
 </script>
 
@@ -12,7 +12,7 @@ const { t } = useLocale()
   <section id="download" class="hero page-width" aria-labelledby="hero-title">
     <h1 id="hero-title" class="hero-title">{{ t('hero.title') }}</h1>
     <p class="hero-description">{{ t('hero.description') }}</p>
-    <DownloadPanel :snapshot="bootstrap.downloads" :channel-order="bootstrap.channelOrder" />
+    <DownloadPanel :channel-order="channelOrder" />
     <AppIcon class="hero-spark" name="spark" />
   </section>
 </template>

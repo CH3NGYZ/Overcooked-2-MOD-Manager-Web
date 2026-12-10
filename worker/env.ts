@@ -1,16 +1,22 @@
 import type { ChannelVariables } from '../shared/downloads.ts'
 
 export interface SnapshotStorage {
-  get(key: string, type: 'json'): Promise<unknown>
+  get(key: string, type: 'json' | 'text'): Promise<unknown>
   put(key: string, value: string): Promise<void>
 }
 
-export interface Env extends ChannelVariables {
+export interface DownloadEnv extends ChannelVariables {
   DOWNLOADS: SnapshotStorage
-  ASSETS: { fetch(request: Request): Promise<Response> }
+}
+
+export interface SyncEnv extends DownloadEnv {
   GITHUB_TOKEN?: string
   GITEE_TOKEN?: string
   GITCODE_TOKEN?: string
+}
+
+export interface Env extends SyncEnv {
+  ASSETS: { fetch(request: Request): Promise<Response> }
 }
 
 export interface ScheduledContext {

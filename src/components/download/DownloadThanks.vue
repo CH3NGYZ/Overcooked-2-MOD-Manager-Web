@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, useId } from 'vue'
-import { downloadPath, isChannel, type DownloadSnapshot } from '../../../shared/downloads.ts'
+import { downloadPath, isChannel } from '../../../shared/downloads.ts'
 import { useLocale } from '../../composables/useLocale.ts'
 import AppIcon from '../AppIcon.vue'
 
-const props = defineProps<{ snapshot: DownloadSnapshot }>()
 const { locale, t } = useLocale()
 const url = new URL(window.location.href)
-const channel = url.searchParams.get('channel') ?? ''
-const installerHref = computed(() => isChannel(channel) && props.snapshot.channels[channel]?.assets['windows-x64']
-  ? downloadPath('windows-x64', channel, locale.value) : undefined)
+const channel = url.searchParams.get('channel')
+const downloadChannel = channel === null || channel === 'latest' ? 'latest' : isChannel(channel) ? channel : undefined
+const installerHref = computed(() => downloadChannel ? downloadPath('windows-x64', downloadChannel, locale.value) : undefined)
 const automaticHref = shallowRef<string>()
 const frameName = `installer-${useId()}`
 

@@ -55,9 +55,11 @@ test('only exact official attachment paths can be stored as download destination
     }
   }
   assert.equal(downloadPath('macos-arm64', 'gitcode', 'zh-CN'), '/download/macos-arm64/gitcode?lang=zh-CN')
+  assert.equal(downloadPath('macos-arm64', 'latest', 'zh-CN'), '/download/macos-arm64/latest?lang=zh-CN')
 })
 
 test('only Windows download links open a thank-you page with the selected channel and language', () => {
+  assert.equal(downloadEntryPath('windows-x64', 'latest', 'zh-TW'), '/thanks?channel=latest&lang=zh-TW&start=1')
   for (const channel of channels) {
     assert.equal(downloadEntryPath('windows-x64', channel, 'zh-TW'), `/thanks?channel=${channel}&lang=zh-TW&start=1`)
     for (const target of ['macos-arm64', 'macos-x64'] as const) {

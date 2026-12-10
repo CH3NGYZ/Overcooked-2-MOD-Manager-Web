@@ -21,9 +21,9 @@ const { t } = provideLocale(page)
   <SiteHeader />
   <main id="main-content" tabindex="-1">
     <PrivacyPage v-if="page === 'privacy'" />
-    <DownloadThanks v-else-if="page === 'thanks'" :snapshot="bootstrap.downloads" />
+    <DownloadThanks v-else-if="page === 'thanks'" />
     <template v-else>
-      <HeroSection :bootstrap="bootstrap" />
+      <HeroSection :channel-order="bootstrap.channelOrder" />
       <ProductPreview />
       <FeatureSection />
       <FaqSection />

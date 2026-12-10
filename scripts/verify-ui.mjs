@@ -50,6 +50,8 @@ async function createPage(language, width, system = 'Windows', touch = 0, path =
   })
   const response = await page.goto(new URL(path, origin).href, { waitUntil: 'networkidle' })
   assert.equal(response.status(), 200, path)
+  assert.deepEqual(installerRequests, [], 'Loading a page must not request a KV-backed download route')
+  assert.doesNotMatch(await page.content(), /2\.1\.1|downloads:v1|downloads_v1/)
   return { page, context, installerRequests }
 }
 
@@ -188,8 +190,7 @@ try {
       const { page, context } = await createPage(language, width)
       const label = `${language}-${width}-windows`
       assert.equal(await page.locator('html').getAttribute('lang'), language)
-      const source = language === 'zh-CN' ? 'gitee' : 'github'
-      assertThanksUrl(await page.locator('.download-primary').getAttribute('href'), source, language, true)
+      assertThanksUrl(await page.locator('.download-primary').getAttribute('href'), 'latest', language, true)
       const store = page.getByRole('link', { name: translate(language, 'download.store'), exact: true })
       assert.equal(await store.getAttribute('href'), storeUrl)
       assert.equal(await store.getAttribute('target'), '_blank')
@@ -212,7 +213,7 @@ try {
     assert.equal(await page.locator('[data-target="macos-x64"]').count(), 1)
     for (const target of ['macos-arm64', 'macos-x64']) {
       const href = await page.locator(`[data-target="${target}"] .download-primary`).getAttribute('href')
-      assert.equal(href, downloadPath(target, language === 'zh-CN' ? 'gitee' : 'github', language))
+      assert.equal(href, downloadPath(target, 'latest', language))
     }
     await measure(page, `${language}-macos`)
     await verifyMenu(page)
@@ -230,7 +231,7 @@ try {
   const preference = await createPage('zh-CN', 1280)
   await preference.page.locator('select').selectOption('en')
   assert.equal(await preference.page.locator('html').getAttribute('lang'), 'en')
-  assertThanksUrl(await preference.page.locator('.download-primary').getAttribute('href'), 'github', 'en', true)
+  assertThanksUrl(await preference.page.locator('.download-primary').getAttribute('href'), 'latest', 'en', true)
   await preference.page.goto(origin, { waitUntil: 'networkidle' })
   assert.equal(await preference.page.locator('html').getAttribute('lang'), 'en', 'Manual language must persist')
   await preference.page.getByRole('button', { name: 'macOS', exact: true }).click()
@@ -249,9 +250,8 @@ try {
       const popups = []
       page.on('popup', popup => popups.push(popup.url()))
       const requests = await watchInstaller(page, channel, language)
-      const fromMenu = channel !== 'gitee'
-      if (fromMenu) await page.locator('.download-toggle').click()
-      const link = fromMenu ? page.getByRole('menuitem', { name: translate(language, `channel.${channel}`) }) : page.locator('.download-primary')
+      await page.locator('.download-toggle').click()
+      const link = page.getByRole('menuitem', { name: translate(language, `channel.${channel}`) })
       assertThanksUrl(await link.getAttribute('href'), channel, language, true)
       await assertDownload(page, link, requests)
       assertThanksUrl(page.url(), channel, language, false)
@@ -265,7 +265,7 @@ try {
       await assertDownload(page, retry, requests)
       assert.equal(requests.length, 2, 'A manual retry starts only one additional download')
       assertThanksUrl(page.url(), channel, language, false)
-      downloadChecks.push({ label, channel, fromMenu, requests })
+      downloadChecks.push({ label, channel, fromMenu: true, requests })
       if (channel !== 'github') {
         const audit = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
         await writeFile(`artifacts/axe-${label}.json`, `${JSON.stringify(audit, null, 2)}\n`)

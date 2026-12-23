@@ -2,7 +2,7 @@ import { channels, isTarget, type Channel, type DownloadSnapshot } from '../shar
 import { initialDownloads } from '../shared/initial-downloads.ts'
 import { assetFilename, isOfficialDownload } from '../shared/sources.ts'
 import { fetchRelease, object } from './releases.ts'
-import type { DownloadEnv, SyncEnv } from './env.ts'
+import type { DownloadEnv, ReleaseTokens, SyncEnv } from './env.ts'
 
 export const snapshotKey = 'downloads:v1'
 export const edgeOneSnapshotKey = 'downloads_v1'
@@ -36,8 +36,7 @@ export async function readSnapshot(env: DownloadEnv, key = snapshotKey): Promise
   return initialDownloads
 }
 
-export async function synchronize(env: SyncEnv, fetcher: typeof fetch = fetch, key = snapshotKey): Promise<DownloadSnapshot> {
-  const previous = await readSnapshot(env, key)
+export async function refreshSnapshot(previous: DownloadSnapshot, env: ReleaseTokens, fetcher: typeof fetch = fetch) {
   const now = new Date().toISOString()
   const next: DownloadSnapshot = { ...previous, updatedAt: now, channels: { ...previous.channels } }
   const statuses: Record<Channel, string> = { github: 'retained', gitee: 'retained', gitcode: 'retained' }
@@ -55,7 +54,13 @@ export async function synchronize(env: SyncEnv, fetcher: typeof fetch = fetch, k
       statuses[channel] = 'updated'
     } else console.error('downloads_sync_failed', { channel })
   }
-  if (Object.values(statuses).some(status => status === 'updated')) await env.DOWNLOADS.put(key, JSON.stringify(next))
-  console.log('downloads_sync_complete', { statuses, versions: Object.fromEntries(channels.map(channel => [channel, next.channels[channel]?.version])) })
-  return next
+  return { snapshot: Object.values(statuses).some(status => status === 'updated') ? next : previous, statuses }
+}
+
+export async function synchronize(env: SyncEnv, fetcher: typeof fetch = fetch, key = snapshotKey): Promise<DownloadSnapshot> {
+  const previous = await readSnapshot(env, key)
+  const { snapshot, statuses } = await refreshSnapshot(previous, env, fetcher)
+  if (snapshot !== previous) await env.DOWNLOADS.put(key, JSON.stringify(snapshot))
+  console.log('downloads_sync_complete', { statuses, versions: Object.fromEntries(channels.map(channel => [channel, snapshot.channels[channel]?.version])) })
+  return snapshot
 }

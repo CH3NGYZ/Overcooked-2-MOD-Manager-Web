@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SiteBootstrap } from '../shared/downloads.ts'
+import { useSiteBootstrap } from './bootstrap.ts'
 import { resolvePage } from '../shared/pages.ts'
 import { provideLocale } from './composables/useLocale.ts'
 import SiteHeader from './components/SiteHeader.vue'
@@ -11,7 +11,7 @@ import SiteFooter from './components/SiteFooter.vue'
 import PrivacyPage from './components/PrivacyPage.vue'
 import DownloadThanks from './components/download/DownloadThanks.vue'
 
-defineProps<{ bootstrap: SiteBootstrap }>()
+const bootstrap = useSiteBootstrap()
 const page = resolvePage(window.location.pathname) ?? 'home'
 const { t } = provideLocale(page)
 </script>

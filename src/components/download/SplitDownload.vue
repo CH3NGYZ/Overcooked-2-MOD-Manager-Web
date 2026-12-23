@@ -1,21 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { downloadEntryPath, type Channel, type DownloadTarget } from '../../../shared/downloads.ts'
+import { useSiteBootstrap } from '../../bootstrap.ts'
 import { useLocale } from '../../composables/useLocale.ts'
 import AppIcon from '../AppIcon.vue'
 
 const props = defineProps<{ target: DownloadTarget; order: readonly Channel[] }>()
 const { locale, t } = useLocale()
+const { downloadLinks } = useSiteBootstrap()
 const opened = shallowRef(false)
 const root = useTemplateRef<HTMLDivElement>('root')
 const toggle = useTemplateRef<HTMLButtonElement>('toggle')
 const menuId = `download-menu-${useId()}`
 const label = computed(() => t(props.target === 'windows-x64' ? 'download.windows' : props.target === 'macos-arm64' ? 'download.arm' : 'download.intel'))
 const platformLabel = computed(() => props.target === 'windows-x64' ? 'Windows' : `macOS ${label.value}`)
-const primaryHref = computed(() => downloadEntryPath(props.target, 'latest', locale.value))
+const primaryHref = computed(() => downloadEntryPath(props.target, 'latest', locale.value, downloadLinks))
 const options = computed(() => props.order.map(channel => ({
   channel,
-  href: downloadEntryPath(props.target, channel, locale.value),
+  href: downloadEntryPath(props.target, channel, locale.value, downloadLinks),
 })))
 
 function close(restoreFocus = false) {

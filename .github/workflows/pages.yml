@@ -1,0 +1,49 @@
+name: Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.PAGES_PROJECT_NAME != '' && vars.PAGES_SITE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.11.0'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        if: github.event_name != 'schedule'
+      - name: Build static pages and refresh download links
+        id: build
+        run: npm run build:pages
+        env:
+          PAGES_SITE_URL: ${{ vars.PAGES_SITE_URL }}
+          DOWNLOAD_CHANNEL_ORDER_ZH_CN: ${{ vars.DOWNLOAD_CHANNEL_ORDER_ZH_CN }}
+          DOWNLOAD_CHANNEL_ORDER_DEFAULT: ${{ vars.DOWNLOAD_CHANNEL_ORDER_DEFAULT }}
+          GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN || github.token }}
+          GITEE_TOKEN: ${{ secrets.RELEASE_GITEE_TOKEN }}
+          GITCODE_TOKEN: ${{ secrets.RELEASE_GITCODE_TOKEN }}
+      - name: Upload changed assets to production
+        if: steps.build.outputs.changed == 'true'
+        run: npm run deploy:pages -- --project-name "$PAGES_PROJECT_NAME"
+        env:
+          PAGES_PROJECT_NAME: ${{ vars.PAGES_PROJECT_NAME }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

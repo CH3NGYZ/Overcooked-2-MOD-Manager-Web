@@ -4,6 +4,7 @@
 !/.gitignore
 node_modules/
 dist/
+dist-pages/
 coverage/
 artifacts/
 *.tsbuildinfo

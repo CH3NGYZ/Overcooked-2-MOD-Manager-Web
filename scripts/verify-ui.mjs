@@ -8,7 +8,19 @@ import { translate } from '../shared/messages/index.ts'
 import { privacyAuthor, privacyEmail, privacySections } from '../shared/privacy.ts'
 import { assetFilename, isOfficialDownload } from '../shared/sources.ts'
 
-const origin = new URL(process.env.SITE_URL ?? 'http://127.0.0.1:8787').origin
+const pages = process.env.SITE_MODE === 'pages'
+const origin = new URL(process.env.SITE_URL ?? (pages ? 'http://127.0.0.1:8788' : 'http://127.0.0.1:8787')).origin
+const upstreamInstaller = url => url.origin !== origin && url.pathname.includes('/releases/download/')
+
+function installerFilename(url, target, channel) {
+  const parts = new URL(url).pathname.split('/')
+  const filename = decodeURIComponent(parts.at(-1))
+  const version = /^OC2ModManager_(\d+\.\d+\.\d+)_/.exec(filename)?.[1]
+  const tag = decodeURIComponent(parts.at(-2))
+  assert.ok(version, 'Installer filename must identify its version')
+  assert.ok(isOfficialDownload(channel, url, tag, assetFilename(target, version)), url)
+  return filename
+}
 const browser = await chromium.launch({ headless: true, ...(existsSync(chromium.executablePath()) ? {} : { channel: 'msedge' }) })
 const failures = []
 const measurements = []
@@ -45,13 +57,14 @@ async function createPage(language, width, system = 'Windows', touch = 0, path =
   })
   page.on('request', request => {
     const url = new URL(request.url())
-    if (url.origin !== origin) failures.push(`Unexpected browser request: ${request.url()}`)
+    if (pages && upstreamInstaller(url)) installerRequests.push(url.href)
+    else if (url.origin !== origin) failures.push(`Unexpected browser request: ${request.url()}`)
     else if (url.pathname.startsWith('/download/')) installerRequests.push(url.pathname)
   })
   const response = await page.goto(new URL(path, origin).href, { waitUntil: 'networkidle' })
   assert.equal(response.status(), 200, path)
-  assert.deepEqual(installerRequests, [], 'Loading a page must not request a KV-backed download route')
-  assert.doesNotMatch(await page.content(), /2\.1\.1|downloads:v1|downloads_v1/)
+  assert.deepEqual(installerRequests, [], 'Loading a page must not request an installer')
+  assert.doesNotMatch(await page.locator('body').innerText(), /2\.1\.1|downloads:v1|downloads_v1/)
   return { page, context, installerRequests }
 }
 
@@ -126,19 +139,23 @@ function assertThanksUrl(href, channel, language, starting) {
 async function watchInstaller(page, channel, language) {
   const requests = []
   const endpoint = new URL(downloadPath('windows-x64', channel, language), origin)
-  await page.route(url => url.origin === origin && url.pathname.startsWith('/download/windows-x64/'), async route => {
+  await page.route(url => upstreamInstaller(url) || url.origin === origin && url.pathname.startsWith('/download/windows-x64/'), async route => {
     try {
-      assert.equal(route.request().url(), endpoint.href)
+      const requestedUrl = route.request().url()
       assert.notEqual(route.request().frame(), page.mainFrame(), 'Installer request must not replace the thank-you page')
-      const response = await route.fetch({ maxRedirects: 0 })
-      assert.equal(response.status(), 302, 'Real Worker must provide the installer redirect')
-      const location = response.headers().location
-      const filename = new URL(location).pathname.split('/').at(-1)
-      const version = /^OC2ModManager_(\d+\.\d+\.\d+)_x64-setup\.exe$/.exec(filename)?.[1]
-      assert.ok(version, 'Windows installer filename must identify its version')
-      const tag = decodeURIComponent(new URL(location).pathname.split('/').at(-2))
-      assert.ok(isOfficialDownload(channel, location, tag, assetFilename('windows-x64', version)), location)
-      requests.push({ status: response.status(), location, filename })
+      let location = requestedUrl
+      let status = 200
+      if (pages) {
+        assert.ok(upstreamInstaller(new URL(requestedUrl)), 'Pages must not request a download redirect')
+      } else {
+        assert.equal(requestedUrl, endpoint.href)
+        const response = await route.fetch({ maxRedirects: 0 })
+        status = response.status()
+        assert.equal(status, 302, 'Worker must provide the installer redirect')
+        location = response.headers().location
+      }
+      const filename = installerFilename(location, 'windows-x64', channel)
+      requests.push({ status, location, filename })
       attachmentRequests.add(route.request())
       await route.fulfill({ headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${filename}"` }, body: 'Browser test attachment; not an executable.' })
     } catch (error) {
@@ -213,7 +230,10 @@ try {
     assert.equal(await page.locator('[data-target="macos-x64"]').count(), 1)
     for (const target of ['macos-arm64', 'macos-x64']) {
       const href = await page.locator(`[data-target="${target}"] .download-primary`).getAttribute('href')
-      assert.equal(href, downloadPath(target, 'latest', language))
+      if (pages) assert.ok(['gitee', 'github', 'gitcode'].some(channel => {
+        try { return !!installerFilename(href, target, channel) } catch { return false }
+      }), href)
+      else assert.equal(href, downloadPath(target, 'latest', language))
     }
     await measure(page, `${language}-macos`)
     await verifyMenu(page)
@@ -261,7 +281,7 @@ try {
       await page.reload({ waitUntil: 'networkidle' })
       assert.equal(requests.length, 1, 'Refreshing the thank-you page must not download again')
       const retry = page.locator('.download-retry')
-      assert.equal(await retry.getAttribute('href'), downloadPath('windows-x64', channel, language))
+      assert.equal(await retry.getAttribute('href'), pages ? requests[0].location : downloadPath('windows-x64', channel, language))
       await assertDownload(page, retry, requests)
       assert.equal(requests.length, 2, 'A manual retry starts only one additional download')
       assertThanksUrl(page.url(), channel, language, false)

@@ -1,6 +1,6 @@
 import { targets, type Channel, type ChannelRelease, type DownloadAsset } from '../shared/downloads.ts'
 import { assetFilename, isOfficialDownload, repositories } from '../shared/sources.ts'
-import type { SyncEnv } from './env.ts'
+import type { ReleaseTokens } from './env.ts'
 
 type JsonObject = Record<string, unknown>
 
@@ -79,7 +79,7 @@ async function fetchGithubReleasePage(fetcher: typeof fetch, checkedAt: string):
   return parseRelease({ tag_name: tag, assets }, 'github', checkedAt)
 }
 
-export async function fetchRelease(channel: Channel, env: SyncEnv, fallbackTag: string | undefined,
+export async function fetchRelease(channel: Channel, env: ReleaseTokens, fallbackTag: string | undefined,
   fetcher: typeof fetch = fetch, checkedAt = new Date().toISOString()): Promise<ChannelRelease> {
   const headers = new Headers({ Accept: 'application/json', 'User-Agent': 'OC2ModManager-Website/1.0' })
   const token = channel === 'github' ? env.GITHUB_TOKEN : channel === 'gitee' ? env.GITEE_TOKEN : env.GITCODE_TOKEN

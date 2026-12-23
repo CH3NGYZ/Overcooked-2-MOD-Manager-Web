@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, useId } from 'vue'
-import { downloadPath, isChannel } from '../../../shared/downloads.ts'
+import { installerLink, isChannel } from '../../../shared/downloads.ts'
+import { useSiteBootstrap } from '../../bootstrap.ts'
 import { useLocale } from '../../composables/useLocale.ts'
 import AppIcon from '../AppIcon.vue'
 
 const { locale, t } = useLocale()
+const { downloadLinks } = useSiteBootstrap()
 const url = new URL(window.location.href)
 const channel = url.searchParams.get('channel')
 const downloadChannel = channel === null || channel === 'latest' ? 'latest' : isChannel(channel) ? channel : undefined
-const installerHref = computed(() => downloadChannel ? downloadPath('windows-x64', downloadChannel, locale.value) : undefined)
+const installerHref = computed(() => downloadChannel ? installerLink('windows-x64', downloadChannel, locale.value, downloadLinks) : undefined)
 const automaticHref = shallowRef<string>()
 const frameName = `installer-${useId()}`
 

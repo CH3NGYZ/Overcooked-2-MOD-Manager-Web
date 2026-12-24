@@ -38,9 +38,10 @@ test('recommendation prefers an up-to-date mirror and preserves old downloads', 
 test('official release sets the baseline and numeric versions compare correctly', () => {
   assert.ok(compareVersions('2.10.1', '2.9.9') > 0)
   assert.equal(compareVersions('2.1.1', '2.1.1'), 0)
+  for (const channel of channels) assert.equal(initialDownloads.channels[channel]?.tag, 'v2.6.5')
   const snapshot = structuredClone(initialDownloads)
   snapshot.channels.gitcode!.version = '3.0.0'
-  assert.equal(latestVersion(snapshot), '2.1.1')
+  assert.equal(latestVersion(snapshot), '2.6.5')
   delete snapshot.channels.github
   assert.equal(latestVersion(snapshot), '3.0.0')
 })
@@ -50,7 +51,7 @@ test('only exact official attachment paths can be stored as download destination
     const release = initialDownloads.channels[channel]!
     const asset = release.assets['windows-x64']!
     assert.equal(isOfficialDownload(channel, asset.url, release.tag, asset.name), true)
-    for (const url of [asset.url.replace('https:', 'http:'), `${asset.url}?token=secret`, `${asset.url}#hash`, asset.url.replace('releases/download', 'releases/latest/download'), asset.url.replace('2.1.1_x64', '2.1.0_x64'), asset.url.replace(new URL(asset.url).hostname, 'attacker.example')]) {
+    for (const url of [asset.url.replace('https:', 'http:'), `${asset.url}?token=secret`, `${asset.url}#hash`, asset.url.replace('releases/download', 'releases/latest/download'), asset.url.replace(`_${release.version}_`, '_0.0.0_'), asset.url.replace(new URL(asset.url).hostname, 'attacker.example')]) {
       assert.equal(isOfficialDownload(channel, url, release.tag, asset.name), false, url)
     }
   }

@@ -45,7 +45,7 @@ Pages 不部署 Functions、`_worker.js` 或 KV 绑定。浏览器不查询 Rele
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | 项目所在账户 ID |
 | Secret | `CLOUDFLARE_API_TOKEN` | 该账户的 `Cloudflare Pages: Edit` Token |
 
-`.github/workflows/pages.yml` 在 `main` 推送、UTC 每小时 `07/22/37/52` 分和 **Actions → Cloudflare Pages → Run workflow** 时构建。三种触发使用同一入口；手动运行可刷新附件，不需要开放 HTTP 接口。工作流从生产 Pages 读取上次有效状态；读取失败或状态非法时停止，不用旧兜底覆盖线上。每个渠道的上游故障不会覆盖那个渠道最后一次有效地址。新产物与生产指纹一致则不上传，Cloudflare Pages 继续使用上一版缓存。
+`.github/workflows/pages.yml` 在 `main` 推送、UTC 每小时 `07/22/37/52` 分和 **Actions → Cloudflare Pages → Run workflow** 时构建。三种触发使用同一入口；手动运行可刷新附件，不需要开放 HTTP 接口。工作流从生产 Pages 读取上次有效状态；读取失败或状态非法时停止，不用旧兜底覆盖线上。刷新失败不会覆盖受影响渠道最后一次有效地址。新产物与生产指纹一致则不上传，Cloudflare Pages 继续使用上一版缓存。
 
 15 分钟是计划间隔，GitHub Actions 高负载时可能延迟或漏跑；私有仓库的托管 runner 需留意 Actions 分钟额度（每月约 2,900 次定时执行）。公网 Pages 访问不占 Workers 请求额度，后台构建用 GitHub Actions，不消耗 Pages 的 Git 构建名额。若公开仓库长期没有活动，也要留意 GitHub 对计划任务的自动停用。
 
@@ -55,7 +55,7 @@ Pages 不部署 Functions、`_worker.js` 或 KV 绑定。浏览器不查询 Rele
 
 `DOWNLOAD_CHANNEL_ORDER_ZH_CN`（默认 `gitee,gitcode,github`）和 `DOWNLOAD_CHANNEL_ORDER_DEFAULT`（默认 `github,gitcode,gitee`）可作为 GitHub Actions Variables 传给 Pages 构建。两者都必须是三个渠道的完整排列。简中推荐只在可用的同版本渠道中按配置排序；其他语言用默认顺序。旧的静态 `/download/<目标>/latest` 链接无法按语言匹配，使用默认推荐；网页按钮仍按用户语言选址。显式渠道链接继续对应各自渠道。
 
-GitHub 和 Gitee 使用公开 API，可选 Actions Secrets `RELEASE_GITHUB_TOKEN`、`RELEASE_GITEE_TOKEN`（构建环境变量为 `GITHUB_TOKEN`、`GITEE_TOKEN`）。GitCode 只使用官方 V5 `releases/latest` 接口获取正式版 tag 和附件，不请求网页接口；如果遇到匿名限流，可以在 Pages 的构建环境中配置 `GITCODE_TOKEN`，或给 Actions 配置 `RELEASE_GITCODE_TOKEN`。只授予最小读取权限，不把 Token 写进仓库、HTML 或下载链接。GitCode 请求或校验失败时，日志记录失败阶段和原因，下载继续使用已有快照（未配置 `PAGES_SITE_URL` 的 Pages 构建使用内置初始快照）。
+GitHub 和 Gitee 使用公开 API，可选 Actions Secrets `RELEASE_GITHUB_TOKEN`、`RELEASE_GITEE_TOKEN`（构建环境变量为 `GITHUB_TOKEN`、`GITEE_TOKEN`）。只授予最小读取权限，不把 Token 写进仓库、HTML 或下载链接。GitCode 不再请求上游接口，也无需 Token：Gitee 正式版的 tag 和三个安装包通过校验后，站点按同一 tag 和文件名生成 GitCode 下载链接。发布脚本需要先把三个渠道的同版本附件同步完成，再触发部署挂钩；构建不会检查 GitCode 附件是否已上传。若 Gitee 刷新失败，会记录原因并保留 Gitee 和 GitCode 的已有快照（未配置 `PAGES_SITE_URL` 的 Pages 构建使用内置初始快照）。
 
 ## EdgeOne Makers
 

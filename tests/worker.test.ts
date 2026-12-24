@@ -25,7 +25,8 @@ test('pages never read the download KV and each redirect reads it once', async c
   assert.equal(homepage.status, 200)
   assert.match(html, /<html lang="ja">/)
   assert.match(html, /id="site-bootstrap"/)
-  assert.doesNotMatch(html, /2\.1\.1|"downloads"/)
+  assert.ok(!html.includes(initialDownloads.channels.github!.version))
+  assert.doesNotMatch(html, /"downloads"/)
   assert.equal(reads, 0)
   assert.equal(homepage.headers.has('ETag'), false)
   for (const target of targets) {
@@ -41,8 +42,8 @@ test('pages never read the download KV and each redirect reads it once', async c
 
 test('latest download routes choose the newest available channel using locale order', async () => {
   const saved = structuredClone(initialDownloads)
-  saved.channels.github = parseRelease(releasePayload('github', '2.2.0'), 'github', '2026-12-10T00:00:00Z')
-  saved.channels.gitee = parseRelease(releasePayload('gitee', '2.2.0'), 'gitee', '2026-12-10T00:00:00Z')
+  saved.channels.github = parseRelease(releasePayload('github', '2.6.6'), 'github', '2026-12-10T00:00:00Z')
+  saved.channels.gitee = parseRelease(releasePayload('gitee', '2.6.6'), 'gitee', '2026-12-10T00:00:00Z')
   const { env } = environment(saved)
   const chinese = await handleRequest(new Request('https://example.com/download/windows-x64/latest?lang=zh-CN'), env)
   const english = await handleRequest(new Request('https://example.com/download/windows-x64/latest?lang=en'), env)
@@ -140,7 +141,8 @@ test('bootstrap safely escapes script delimiters and keeps private variables out
   env.DOWNLOAD_CHANNEL_ORDER_ZH_CN = 'gitcode,gitee,github'
   const html = await (await handleRequest(new Request('https://example.com/'), env)).text()
   assert.equal(html.includes(env.GITHUB_TOKEN), false)
-  assert.doesNotMatch(html, /2\.1\.1|"downloads"/)
+  assert.ok(!html.includes(initialDownloads.channels.github!.version))
+  assert.doesNotMatch(html, /"downloads"/)
   assert.match(html, /"zhCN":\["gitcode","gitee","github"\]/)
 })
 
@@ -156,23 +158,22 @@ test('KV validation rejects invalid destinations and storage failures retain the
   assert.equal(await readSnapshot(env), initialDownloads)
 })
 
-test('synchronization saves independent mirror versions and retains failed channels', async context => {
+test('synchronization saves a new GitHub version and retains both mirrors when Gitee fails', async context => {
   context.mock.method(console, 'error', () => {})
   context.mock.method(console, 'log', () => {})
   const { env, writes } = environment(initialDownloads)
   const fetcher: typeof fetch = async input => {
     const url = String(input)
-    if (url === repositories.github.api) return Response.json(releasePayload('github', '2.2.0'))
-    if (url === repositories.gitcode.api) return Response.json(releasePayload('gitcode', '2.1.2'))
+    if (url === repositories.github.api) return Response.json(releasePayload('github', '2.6.6'))
     throw new Error('Gitee unavailable')
   }
   const next = await synchronize(env, fetcher)
-  assert.equal(next.channels.github!.version, '2.2.0')
-  assert.equal(next.channels.gitcode!.version, '2.1.2')
+  assert.equal(next.channels.github!.version, '2.6.6')
+  assert.deepEqual(next.channels.gitcode, initialDownloads.channels.gitcode)
   assert.deepEqual(next.channels.gitee, initialDownloads.channels.gitee)
   assert.equal(writes.length, 1)
   assert.deepEqual(writes[0], next)
-  assert.equal((await readSnapshot(env)).channels.github!.version, '2.2.0')
+  assert.equal((await readSnapshot(env)).channels.github!.version, '2.6.6')
 })
 
 test('EdgeOne schedule updates and reads its own KV snapshot', async context => {
@@ -193,22 +194,22 @@ test('EdgeOne schedule updates and reads its own KV snapshot', async context => 
   Object.defineProperty(globalThis, 'DOWNLOADS', { configurable: true, value: storage })
   const upstream = context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
     const url = String(input)
-    const channel = channels.find(item => url === repositories[item].api)
-    return channel ? Response.json(releasePayload(channel, '2.2.0')) : new Response('not found', { status: 404 })
+    const channel = channels.find(item => item !== 'gitcode' && url === repositories[item].api)
+    return channel ? Response.json(releasePayload(channel, '2.6.6')) : new Response('not found', { status: 404 })
   })
 
   try {
     const syncRequest = new Request('https://example.com/api/cron/sync', { method: 'POST' })
     assert.equal((await syncEdgeOne({ request: syncRequest, env })).status, 204)
     assert.equal((await syncEdgeOne({ request: syncRequest, env })).status, 204)
-    assert.equal(upstream.mock.callCount(), 3)
+    assert.equal(upstream.mock.callCount(), 2)
     assert.ok(keys.includes('downloads_v1'))
     assert.ok(keys.includes('edgeone_sync_attempt'))
     assert.equal(keys.includes(snapshotKey), false)
 
     const download = await handleDownload(new Request('https://example.com/download/windows-x64/latest?lang=zh-CN'), { DOWNLOADS: storage }, 'windows-x64', 'latest', 'downloads_v1')
     assert.equal(download.status, 302)
-    assert.match(download.headers.get('Location') ?? '', /v2\.2\.0/)
+    assert.match(download.headers.get('Location') ?? '', /v2\.6\.6/)
   } finally {
     if (original) Object.defineProperty(globalThis, 'DOWNLOADS', original)
     else delete (globalThis as typeof globalThis & { DOWNLOADS?: unknown }).DOWNLOADS
@@ -269,7 +270,7 @@ test('scheduled entry registers its synchronization promise with the runtime', a
   context.mock.method(console, 'log', () => {})
   const fetcher: typeof fetch = async input => {
     const url = String(input)
-    const channel = channels.find(channel => url === repositories[channel].api)
+    const channel = channels.find(channel => channel !== 'gitcode' && url === repositories[channel].api)
     return channel ? Response.json(releasePayload(channel)) : new Response('not found', { status: 404 })
   }
   context.mock.method(globalThis, 'fetch', fetcher)

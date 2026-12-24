@@ -5,8 +5,7 @@ export const repositories = {
   gitee: { origin: 'https://gitee.com', path: 'ch3ngyz/Overcooked-2-MOD-Manager', api: 'https://gitee.com/api/v5/repos/ch3ngyz/Overcooked-2-MOD-Manager/releases/latest' },
   gitcode: {
     origin: 'https://atomgit.com', path: 'CH3NGYZ/Overcooked-2-Manager',
-    api: 'https://api.atomgit.com/api/v5/repos/CH3NGYZ/Overcooked-2-Manager/releases/latest',
-    // Keep validating snapshots published before the switch back to V5.
+    // Keep accepting attachment URLs saved by the former web-release lookup.
     legacyDownloadPath: 'CH3NGYZ/Overcooked-2-MOD-Manager',
   },
 } as const
@@ -17,6 +16,11 @@ export const microsoftStoreUrl = 'https://apps.microsoft.com/detail/9NLFR35B3R1X
 export function assetFilename(target: DownloadTarget, version: string): string {
   const suffixes = { 'windows-x64': 'x64-setup.exe', 'macos-arm64': 'aarch64.dmg', 'macos-x64': 'x64.dmg' }
   return `OC2ModManager_${version}_${suffixes[target]}`
+}
+
+export function releaseDownloadUrl(channel: Channel, tag: string, filename: string): string {
+  const { origin, path } = repositories[channel]
+  return `${origin}/${path}/releases/download/${tag}/${filename}`
 }
 
 export function isOfficialDownload(channel: Channel, url: string, tag: string, filename: string): boolean {

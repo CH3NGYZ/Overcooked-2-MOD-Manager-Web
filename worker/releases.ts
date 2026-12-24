@@ -3,6 +3,7 @@ import { assetFilename, isOfficialDownload, repositories } from '../shared/sourc
 import type { ReleaseTokens } from './env.ts'
 
 type JsonObject = Record<string, unknown>
+type ReleaseProvider = Exclude<Channel, 'gitcode'>
 
 // Only messages constructed here from fixed text and validated values are safe to log.
 export class ReleaseMetadataError extends Error {}
@@ -11,13 +12,13 @@ export function object(value: unknown): JsonObject | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : undefined
 }
 
-function normalizeRelease(payload: unknown, channel: Channel): JsonObject {
+function normalizeRelease(payload: unknown, channel: ReleaseProvider): JsonObject {
   const root = object(payload)
   if (!root) throw new ReleaseMetadataError('Invalid release response')
   if (channel !== 'gitee' || !object(root.release)?.tag) return root
   const envelope = object(root.release)!
   const release = object(envelope.release)
-  if (!release || !Array.isArray(release.attach_files)) throw new Error('Invalid Gitee release page')
+  if (!release || !Array.isArray(release.attach_files)) throw new ReleaseMetadataError('Invalid Gitee release page')
   return {
     tag_name: object(envelope.tag)?.name,
     created_at: release.created_at,
@@ -29,7 +30,7 @@ function normalizeRelease(payload: unknown, channel: Channel): JsonObject {
   }
 }
 
-export function parseRelease(payload: unknown, channel: Channel, checkedAt: string): ChannelRelease {
+export function parseRelease(payload: unknown, channel: ReleaseProvider, checkedAt: string): ChannelRelease {
   const release = normalizeRelease(payload, channel)
   const tag = typeof release.tag_name === 'string' ? release.tag_name : ''
   const version = tag.replace(/^v/, '')
@@ -40,8 +41,7 @@ export function parseRelease(payload: unknown, channel: Channel, checkedAt: stri
   const assets: ChannelRelease['assets'] = {}
   for (const target of targets) {
     const name = assetFilename(target, version)
-    const match = rawAssets.map(object).find(asset => asset?.name === name && (channel !== 'gitcode'
-      || asset.type === 'attach' || asset.type === 'ATTACH_FILE'))
+    const match = rawAssets.map(object).find(asset => asset?.name === name)
     const url = match?.browser_download_url ?? match?.direct_asset_url ?? match?.url
     if (typeof url !== 'string' || !isOfficialDownload(channel, url, tag, name)) throw new ReleaseMetadataError(`Missing valid ${target} asset`)
     const asset: DownloadAsset = { name, url }
@@ -53,7 +53,7 @@ export function parseRelease(payload: unknown, channel: Channel, checkedAt: stri
   return { tag, version, publishedAt, checkedAt, assets }
 }
 
-async function readJson(url: string, headers: Headers, fetcher: typeof fetch, stage = 'Release metadata'): Promise<unknown> {
+async function readJson(url: string, headers: Headers, fetcher: typeof fetch, stage: string): Promise<unknown> {
   let response: Response
   try {
     response = await fetcher(url, { headers, signal: AbortSignal.timeout(20_000) })
@@ -96,33 +96,19 @@ async function fetchGithubReleasePage(fetcher: typeof fetch, checkedAt: string):
   return parseRelease({ tag_name: tag, assets }, 'github', checkedAt)
 }
 
-async function fetchGitCodeRelease(token: string | undefined, headers: Headers, fetcher: typeof fetch, checkedAt: string): Promise<ChannelRelease> {
-  const api = new URL(repositories.gitcode.api)
-  if (token) api.searchParams.set('access_token', token)
-  const release = await readJson(api.href, headers, fetcher, 'GitCode V5 latest release')
-  try {
-    return parseRelease(release, 'gitcode', checkedAt)
-  } catch (error) {
-    if (!(error instanceof ReleaseMetadataError)) throw error
-    throw new ReleaseMetadataError(`GitCode V5 release validation: ${error.message}`)
-  }
-}
-
-export async function fetchRelease(channel: Channel, env: ReleaseTokens, fallbackTag: string | undefined,
+export async function fetchRelease(channel: ReleaseProvider, env: ReleaseTokens, fallbackTag: string | undefined,
   fetcher: typeof fetch = fetch, checkedAt = new Date().toISOString()): Promise<ChannelRelease> {
   const headers = new Headers({ Accept: 'application/json', 'User-Agent': 'OC2ModManager-Website/1.0' })
-  if (channel === 'gitcode') return fetchGitCodeRelease(env.GITCODE_TOKEN, headers, fetcher, checkedAt)
   const token = channel === 'github' ? env.GITHUB_TOKEN : env.GITEE_TOKEN
-  const api = new URL(repositories[channel].api)
+  const repository = repositories[channel]
   if (token) headers.set('Authorization', `${channel === 'github' ? 'Bearer' : 'token'} ${token}`)
   try {
-    return parseRelease(await readJson(api.toString(), headers, fetcher), channel, checkedAt)
-  } catch {
+    return parseRelease(await readJson(repository.api, headers, fetcher, `${channel} latest release`), channel, checkedAt)
+  } catch (error) {
     if (channel === 'github') return fetchGithubReleasePage(fetcher, checkedAt)
-    if (channel !== 'gitee' || !fallbackTag || !/^v?\d+\.\d+\.\d+$/.test(fallbackTag)) throw new Error(`${channel} metadata unavailable`)
-    const repository = repositories.gitee
+    if (!fallbackTag || !/^v?\d+\.\d+\.\d+$/.test(fallbackTag)) throw error
     const page = `${repository.origin}/${repository.path}/releases/tag/${encodeURIComponent(fallbackTag)}`
     const publicHeaders = new Headers({ Accept: 'application/json', 'User-Agent': 'OC2ModManager-Website/1.0' })
-    return parseRelease(await readJson(page, publicHeaders, fetcher), channel, checkedAt)
+    return parseRelease(await readJson(page, publicHeaders, fetcher, 'gitee release page'), channel, checkedAt)
   }
 }

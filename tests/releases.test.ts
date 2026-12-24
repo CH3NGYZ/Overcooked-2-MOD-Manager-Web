@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { channels, targets } from '../shared/downloads.ts'
+import { targets } from '../shared/downloads.ts'
 import { repositories } from '../shared/sources.ts'
 import { fetchRelease, parseRelease } from '../worker/releases.ts'
 import { environment, giteePage, releasePayload } from './helpers.ts'
 
 const checkedAt = '2026-11-14T02:00:00Z'
 
-test('three provider response shapes select actual installer attachments', () => {
-  for (const channel of channels) {
+test('GitHub and Gitee response shapes select actual installer attachments', () => {
+  for (const channel of ['github', 'gitee'] as const) {
     const payload = releasePayload(channel)
-    payload.assets.unshift({ ...payload.assets[0]!, name: 'source.zip', type: 'source' })
+    payload.assets.unshift({ ...payload.assets[0]!, name: 'source.zip' })
     const result = parseRelease(payload, channel, checkedAt)
     assert.equal(result.version, '2.1.1')
     assert.deepEqual(Object.keys(result.assets), [...targets])
@@ -19,12 +19,9 @@ test('three provider response shapes select actual installer attachments', () =>
   assert.equal(parseRelease(giteePage(), 'gitee', checkedAt).version, '2.1.1')
   const giteeApi = releasePayload('gitee')
   assert.equal(parseRelease({ ...giteeApi, assets: { links: giteeApi.assets } }, 'gitee', checkedAt).version, '2.1.1')
-  const gitcode = releasePayload('gitcode')
-  gitcode.assets.forEach(asset => { asset.type = 'ATTACH_FILE' })
-  assert.equal(parseRelease(gitcode, 'gitcode', checkedAt).version, '2.1.1')
 })
 
-test('partial, prerelease, censored, source-only and non-official assets are rejected', () => {
+test('partial, prerelease, censored and non-official assets are rejected', () => {
   for (const change of [
     { tag_name: 'v2.1.1-beta.1' }, { prerelease: true }, { draft: true }, { release_status: 'pre' }, { assets: [] },
   ]) assert.throws(() => parseRelease({ ...releasePayload('github'), ...change }, 'github', checkedAt))
@@ -34,9 +31,6 @@ test('partial, prerelease, censored, source-only and non-official assets are rej
   const wrongUrl = releasePayload('github')
   wrongUrl.assets[0]!.browser_download_url = 'https://attacker.example/setup.exe'
   assert.throws(() => parseRelease(wrongUrl, 'github', checkedAt))
-  const sourceOnly = releasePayload('gitcode')
-  sourceOnly.assets[0]!.type = 'source'
-  assert.throws(() => parseRelease(sourceOnly, 'gitcode', checkedAt))
   const censored = giteePage()
   censored.release.release.attach_files[0]!.censor_failed = true
   assert.throws(() => parseRelease(censored, 'gitee', checkedAt))
@@ -57,37 +51,6 @@ test('Gitee falls back from API 403 to the official tag page without forwarding 
   assert.equal(requests[0]!.authorization, 'token test-token')
   assert.equal(requests[1]!.authorization, null)
   assert.equal(requests[1]!.url, `${repositories.gitee.origin}/${repositories.gitee.path}/releases/tag/v2.1.1`)
-})
-
-test('GitCode fetches the latest tag and attachments from V5 only, with optional query authentication', async () => {
-  const latest = releasePayload('gitcode', '2.2.0')
-  for (const token of [undefined, 'gitcode-only']) {
-    const requests: string[] = []
-    const fetcher: typeof fetch = async (input, init) => {
-      requests.push(String(input))
-      assert.equal(new Headers(init?.headers).get('Authorization'), null)
-      return Response.json(latest)
-    }
-    const result = await fetchRelease('gitcode', { GITCODE_TOKEN: token, GITHUB_TOKEN: 'github-only', GITEE_TOKEN: 'gitee-only' }, 'v2.3.0', fetcher, checkedAt)
-    assert.deepEqual(requests, [token ? `${repositories.gitcode.api}?access_token=${token}` : repositories.gitcode.api])
-    assert.equal(result.version, '2.2.0')
-    assert.deepEqual(Object.keys(result.assets), [...targets])
-    assert.equal(result.assets['windows-x64']?.url, latest.assets[0]?.browser_download_url)
-    assert.equal(result.assets['windows-x64']?.size, 12345)
-  }
-})
-
-test('GitCode rejects prereleases, incomplete releases and unsafe attachments', async () => {
-  const latest = releasePayload('gitcode')
-  const [windows, ...otherAssets] = latest.assets
-  const invalid = [
-    { ...latest, prerelease: true },
-    { ...latest, assets: otherAssets },
-    { ...latest, assets: [{ ...windows, browser_download_url: 'https://attacker.example/setup.exe' }, ...otherAssets] },
-  ]
-  for (const payload of invalid) {
-    await assert.rejects(fetchRelease('gitcode', {}, undefined, async () => Response.json(payload)), /GitCode V5 release validation:/)
-  }
 })
 
 test('GitHub API failure falls back to actual public release attachments without forwarding its token', async () => {

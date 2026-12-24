@@ -12,7 +12,6 @@ export function releasePayload(channel: Channel, version = '2.1.1') {
     assets: targets.map(target => ({
       name: assetFilename(target, version),
       browser_download_url: `${repository.origin}/${repository.path}/releases/download/v${version}/${assetFilename(target, version)}`,
-      type: 'attach',
       size: 12345,
     })),
   }

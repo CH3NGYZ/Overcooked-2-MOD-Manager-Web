@@ -1,6 +1,6 @@
-import { channels, isTarget, type Channel, type DownloadSnapshot } from '../shared/downloads.ts'
+import { channels, isTarget, targets, type Channel, type DownloadSnapshot } from '../shared/downloads.ts'
 import { initialDownloads } from '../shared/initial-downloads.ts'
-import { assetFilename, isOfficialDownload } from '../shared/sources.ts'
+import { assetFilename, isOfficialDownload, releaseDownloadUrl } from '../shared/sources.ts'
 import { fetchRelease, object, ReleaseMetadataError } from './releases.ts'
 import type { DownloadEnv, ReleaseTokens, SyncEnv } from './env.ts'
 
@@ -45,16 +45,22 @@ export async function refreshSnapshot(previous: DownloadSnapshot, env: ReleaseTo
     statuses.github = 'updated'
   } catch { console.error('downloads_sync_failed', { channel: 'github' }) }
   const fallbackTag = next.channels.github?.tag ?? previous.channels.gitee?.tag
-  const mirrors = ['gitee', 'gitcode'] as const
-  const results = await Promise.allSettled(mirrors.map(channel => fetchRelease(channel, env, fallbackTag, fetcher, now)))
-  for (const [index, result] of results.entries()) {
-    const channel = mirrors[index]!
-    if (result.status === 'fulfilled') {
-      next.channels[channel] = result.value
-      statuses[channel] = 'updated'
-    } else if (channel === 'gitcode' && result.reason instanceof ReleaseMetadataError) {
-      console.error('downloads_sync_failed', { channel, error: result.reason.message })
-    } else console.error('downloads_sync_failed', { channel })
+  try {
+    const gitee = await fetchRelease('gitee', env, fallbackTag, fetcher, now)
+    next.channels.gitee = gitee
+    // shortcut: the release script syncs the same assets before rebuilding; verify separately if mirrors can diverge.
+    next.channels.gitcode = {
+      ...gitee,
+      assets: Object.fromEntries(targets.map(target => {
+        const name = assetFilename(target, gitee.version)
+        return [target, { name, url: releaseDownloadUrl('gitcode', gitee.tag, name) }]
+      })),
+    }
+    statuses.gitee = statuses.gitcode = 'updated'
+  } catch (error) {
+    console.error('downloads_sync_failed', {
+      channel: 'gitee', error: error instanceof ReleaseMetadataError ? error.message : 'Release metadata unavailable',
+    })
   }
   return { snapshot: Object.values(statuses).some(status => status === 'updated') ? next : previous, statuses }
 }

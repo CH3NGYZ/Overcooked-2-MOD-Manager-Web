@@ -41,53 +41,81 @@ test('Pages emits static HTML and legacy redirects, and direct download buttons 
   assert.equal(installerLink('windows-x64', 'latest', 'zh-CN'), '/download/windows-x64/latest?lang=zh-CN')
 })
 
-test('a failed mirror retains its last published official links, without overriding a newer preferred release', async context => {
+test('Pages generates all GitCode links from Gitee without requesting GitCode', async () => {
+  const requests: string[] = []
+  const { snapshot, statuses } = await refreshSnapshot(initialDownloads, {}, async input => {
+    const url = String(input)
+    requests.push(url)
+    if (url === repositories.github.api) return Response.json(releasePayload('github', '2.6.6'))
+    assert.equal(url, repositories.gitee.api)
+    return Response.json(releasePayload('gitee', '2.6.5'))
+  })
+  assert.deepEqual(requests, [repositories.github.api, repositories.gitee.api])
+  assert.deepEqual(statuses, { github: 'updated', gitee: 'updated', gitcode: 'updated' })
+  assert.equal(snapshot.channels.gitcode!.tag, snapshot.channels.gitee!.tag)
+  const pages = renderPages(template, snapshot, defaultChannelOrder)
+  const { downloadLinks } = bootstrapFrom(pages['index.html'])
+  const { origin, path } = repositories.gitcode
+  for (const target of targets) {
+    const name = snapshot.channels.gitee!.assets[target]!.name
+    const url = `${origin}/${path}/releases/download/v2.6.5/${name}`
+    assert.deepEqual(staticDownload(target, 'gitcode', 'zh-CN', downloadLinks), { url, version: '2.6.5' })
+    assert.ok(pages._redirects.includes(`/download/${target}/gitcode ${url} 302\n`))
+    assert.equal(snapshot.channels.gitcode!.assets[target]!.size, undefined)
+  }
+  assert.deepEqual(staticDownload('windows-x64', 'github', 'en', downloadLinks), {
+    url: snapshot.channels.github!.assets['windows-x64']!.url, version: '2.6.6',
+  })
+})
+
+test('a failed Gitee refresh retains both mirror snapshots without overriding a newer GitHub release', async context => {
   context.mock.method(console, 'error', () => {})
   context.mock.method(console, 'log', () => {})
   const prior = structuredClone(initialDownloads)
   prior.channels.gitee = parseRelease(releasePayload('gitee', '2.6.0'), 'gitee', prior.updatedAt)
-  prior.channels.gitcode = parseRelease(releasePayload('gitcode', '2.6.0'), 'gitcode', prior.updatedAt)
   const { snapshot: next } = await refreshSnapshot(prior, {}, async input => {
-    if (String(input).startsWith('https://api.github.com/')) return Response.json(releasePayload('github', '2.6.1'))
+    if (String(input) === repositories.github.api) return Response.json(releasePayload('github', '2.6.6'))
     return new Response(null, { status: 503 })
   })
   const pages = renderPages(template, next, defaultChannelOrder)
   const { downloadLinks } = bootstrapFrom(pages['index.html'])
   for (const channel of ['gitee', 'gitcode'] as const) {
     assert.deepEqual(staticDownload('windows-x64', channel, 'zh-CN', downloadLinks), {
-      url: prior.channels[channel]!.assets['windows-x64']?.url, version: '2.6.0',
+      url: prior.channels[channel]!.assets['windows-x64']?.url, version: prior.channels[channel]!.version,
     })
   }
   for (const locale of ['zh-CN', 'en'] as const) {
     assert.deepEqual(staticDownload('windows-x64', 'latest', locale, downloadLinks), {
-      url: next.channels.github!.assets['windows-x64']?.url, version: '2.6.1',
+      url: next.channels.github!.assets['windows-x64']?.url, version: '2.6.6',
     })
   }
   assert.equal(staticDownload('windows-x64', 'latest', 'zh-CN'), undefined)
   assert.deepEqual(renderPages(template, { ...next, updatedAt: '2026-12-24T00:00:00Z' }, defaultChannelOrder), pages)
 })
 
-test('GitCode refresh failures log the stage and safe reason while retaining the snapshot', async context => {
+test('Gitee refresh failures log safe reasons and do not generate GitCode links', async context => {
   const log = context.mock.method(console, 'error', () => {})
-  const { api } = repositories.gitcode
+  const { api, origin, path } = repositories.gitee
   for (const [response, expected] of [
-    [new Response('private response', { status: 429 }), 'GitCode V5 latest release: HTTP 429'],
-    [new TypeError('private request details', { cause: { code: 'ECONNRESET' } }), 'GitCode V5 latest release: request failed (ECONNRESET)'],
-    [new TypeError('private request details', { cause: { code: 'UNRECOGNIZED_VALUE' } }), 'GitCode V5 latest release: request failed'],
-    [new Response('<html>private response</html>'), 'GitCode V5 latest release: HTTP 200, invalid JSON'],
-    [Response.json({ message: 'private response' }), 'GitCode V5 release validation: Not a stable release'],
-    [Response.json({ tag_name: 'v2.6.5', assets: [] }), 'GitCode V5 release validation: Missing valid windows-x64 asset'],
+    [new Response('private response', { status: 429 }), 'gitee release page: HTTP 429'],
+    [new TypeError('private request details', { cause: { code: 'ECONNRESET' } }), 'gitee release page: request failed (ECONNRESET)'],
+    [new TypeError('private request details', { cause: { code: 'UNRECOGNIZED_VALUE' } }), 'gitee release page: request failed'],
+    [new Response('<html>private response</html>'), 'gitee release page: HTTP 200, invalid JSON'],
+    [Response.json({ tag_name: 'v2.6.5', assets: [] }), 'Missing valid windows-x64 asset'],
   ] as const) {
     log.mock.resetCalls()
     const { snapshot, statuses } = await refreshSnapshot(initialDownloads, {}, async input => {
-      if (String(input) !== api) return new Response(null, { status: 503 })
+      const url = String(input)
+      if (url === repositories.github.api) return Response.json(releasePayload('github', '2.6.5'))
+      if (url === api) return new Response(null, { status: 503 })
+      assert.equal(url, `${origin}/${path}/releases/tag/v2.6.5`)
       if (response instanceof Error) throw response
       return response
     })
-    assert.equal(statuses.gitcode, 'retained')
+    assert.deepEqual(statuses, { github: 'updated', gitee: 'retained', gitcode: 'retained' })
+    assert.equal(snapshot.channels.gitee, initialDownloads.channels.gitee)
     assert.equal(snapshot.channels.gitcode, initialDownloads.channels.gitcode)
-    const gitcodeLogs = log.mock.calls.map(call => call.arguments).filter(([, details]) => details?.channel === 'gitcode')
-    assert.deepEqual(gitcodeLogs, [['downloads_sync_failed', { channel: 'gitcode', error: expected }]])
+    assert.deepEqual(log.mock.calls.map(call => call.arguments), [['downloads_sync_failed', { channel: 'gitee', error: expected }]])
   }
 })
 

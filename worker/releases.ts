@@ -13,7 +13,7 @@ export function object(value: unknown): JsonObject | undefined {
 
 function normalizeRelease(payload: unknown, channel: Channel): JsonObject {
   const root = object(payload)
-  if (!root) throw new Error('Invalid release response')
+  if (!root) throw new ReleaseMetadataError('Invalid release response')
   if (channel !== 'gitee' || !object(root.release)?.tag) return root
   const envelope = object(root.release)!
   const release = object(envelope.release)
@@ -96,40 +96,22 @@ async function fetchGithubReleasePage(fetcher: typeof fetch, checkedAt: string):
   return parseRelease({ tag_name: tag, assets }, 'github', checkedAt)
 }
 
-async function fetchGitCodeRelease(headers: Headers, fetcher: typeof fetch, checkedAt: string): Promise<ChannelRelease> {
-  const { releases } = repositories.gitcode
-  const latest = object(await readJson(`${releases}/latest/tag`, headers, fetcher, 'GitCode latest tag'))
-  const tag = latest?.tag_name
-  if (typeof tag !== 'string' || !/^v?\d+\.\d+\.\d+$/.test(tag)) throw new ReleaseMetadataError('GitCode latest tag: missing or invalid tag')
-
-  // shortcut: look in the first page; add pagination if a maintained release is pinned further back.
-  const listing = object(await readJson(`${releases}?page=1&per_page=20`, headers, fetcher, 'GitCode release list'))
-  if (!Array.isArray(listing?.content)) throw new ReleaseMetadataError('GitCode release list: missing content array')
-  const release = listing.content.map(object).find(row => row?.tag_name === tag)
-  if (!release) throw new ReleaseMetadataError(`GitCode release list: tag ${tag} not found`)
-  // Web API release_status: 0 = regular, 1 = prerelease, 2 = marked latest.
-  if (release.release_status !== 0 && release.release_status !== 2) {
-    throw new ReleaseMetadataError(`GitCode release list: tag ${tag} is not a stable release`)
-  }
-  const links = object(release.assets)?.links
-  if (!Array.isArray(links)) throw new ReleaseMetadataError(`GitCode attachment validation (${tag}): missing attachment list`)
-  const assets = links.flatMap(value => {
-    const link = object(value)
-    return link?.external === false && typeof link.attachment_id === 'string' && link.attachment_id
-      ? [{ name: link.name, url: link.url, type: 'attach', size: link.size_bytes }] : []
-  })
+async function fetchGitCodeRelease(token: string | undefined, headers: Headers, fetcher: typeof fetch, checkedAt: string): Promise<ChannelRelease> {
+  const api = new URL(repositories.gitcode.api)
+  if (token) api.searchParams.set('access_token', token)
+  const release = await readJson(api.href, headers, fetcher, 'GitCode V5 latest release')
   try {
-    return parseRelease({ ...release, assets }, 'gitcode', checkedAt)
+    return parseRelease(release, 'gitcode', checkedAt)
   } catch (error) {
     if (!(error instanceof ReleaseMetadataError)) throw error
-    throw new ReleaseMetadataError(`GitCode attachment validation (${tag}): ${error.message}`)
+    throw new ReleaseMetadataError(`GitCode V5 release validation: ${error.message}`)
   }
 }
 
 export async function fetchRelease(channel: Channel, env: ReleaseTokens, fallbackTag: string | undefined,
   fetcher: typeof fetch = fetch, checkedAt = new Date().toISOString()): Promise<ChannelRelease> {
   const headers = new Headers({ Accept: 'application/json', 'User-Agent': 'OC2ModManager-Website/1.0' })
-  if (channel === 'gitcode') return fetchGitCodeRelease(headers, fetcher, checkedAt)
+  if (channel === 'gitcode') return fetchGitCodeRelease(env.GITCODE_TOKEN, headers, fetcher, checkedAt)
   const token = channel === 'github' ? env.GITHUB_TOKEN : env.GITEE_TOKEN
   const api = new URL(repositories[channel].api)
   if (token) headers.set('Authorization', `${channel === 'github' ? 'Bearer' : 'token'} ${token}`)

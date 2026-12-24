@@ -39,6 +39,7 @@ jobs:
           DOWNLOAD_CHANNEL_ORDER_DEFAULT: ${{ vars.DOWNLOAD_CHANNEL_ORDER_DEFAULT }}
           GITHUB_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN || github.token }}
           GITEE_TOKEN: ${{ secrets.RELEASE_GITEE_TOKEN }}
+          GITCODE_TOKEN: ${{ secrets.RELEASE_GITCODE_TOKEN }}
       - name: Upload changed assets to production
         if: steps.build.outputs.changed == 'true'
         run: npm run deploy:pages -- --project-name "$PAGES_PROJECT_NAME"

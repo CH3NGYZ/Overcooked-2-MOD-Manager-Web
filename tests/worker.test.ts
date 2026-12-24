@@ -12,7 +12,7 @@ import { parseRelease } from '../worker/releases.ts'
 import { onRequest as downloadEdgeOne } from '../edge-functions/download/[target]/[channel].ts'
 import { onRequestPost as syncEdgeOne } from '../edge-functions/api/cron/sync.ts'
 import { isSnapshot, readSnapshot, snapshotKey, synchronize } from '../worker/snapshot.ts'
-import { environment, gitcodeWebRelease, releasePayload } from './helpers.ts'
+import { environment, releasePayload } from './helpers.ts'
 
 test('pages never read the download KV and each redirect reads it once', async context => {
   const upstream = context.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected upstream call') })
@@ -156,12 +156,6 @@ test('KV validation rejects invalid destinations and storage failures retain the
   assert.equal(await readSnapshot(env), initialDownloads)
 })
 
-function gitcodeWebResponse(url: string, version: string): Response | undefined {
-  const { releases } = repositories.gitcode
-  if (url === `${releases}/latest/tag`) return Response.json({ tag_name: `v${version}` })
-  if (url === `${releases}?page=1&per_page=20`) return Response.json({ content: [gitcodeWebRelease(version)] })
-}
-
 test('synchronization saves independent mirror versions and retains failed channels', async context => {
   context.mock.method(console, 'error', () => {})
   context.mock.method(console, 'log', () => {})
@@ -169,8 +163,7 @@ test('synchronization saves independent mirror versions and retains failed chann
   const fetcher: typeof fetch = async input => {
     const url = String(input)
     if (url === repositories.github.api) return Response.json(releasePayload('github', '2.2.0'))
-    const gitcode = gitcodeWebResponse(url, '2.1.2')
-    if (gitcode) return gitcode
+    if (url === repositories.gitcode.api) return Response.json(releasePayload('gitcode', '2.1.2'))
     throw new Error('Gitee unavailable')
   }
   const next = await synchronize(env, fetcher)
@@ -200,15 +193,15 @@ test('EdgeOne schedule updates and reads its own KV snapshot', async context => 
   Object.defineProperty(globalThis, 'DOWNLOADS', { configurable: true, value: storage })
   const upstream = context.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
     const url = String(input)
-    const channel = channels.find(item => item !== 'gitcode' && url === repositories[item].api)
-    return channel ? Response.json(releasePayload(channel, '2.2.0')) : gitcodeWebResponse(url, '2.2.0') ?? new Response('not found', { status: 404 })
+    const channel = channels.find(item => url === repositories[item].api)
+    return channel ? Response.json(releasePayload(channel, '2.2.0')) : new Response('not found', { status: 404 })
   })
 
   try {
     const syncRequest = new Request('https://example.com/api/cron/sync', { method: 'POST' })
     assert.equal((await syncEdgeOne({ request: syncRequest, env })).status, 204)
     assert.equal((await syncEdgeOne({ request: syncRequest, env })).status, 204)
-    assert.equal(upstream.mock.callCount(), 4)
+    assert.equal(upstream.mock.callCount(), 3)
     assert.ok(keys.includes('downloads_v1'))
     assert.ok(keys.includes('edgeone_sync_attempt'))
     assert.equal(keys.includes(snapshotKey), false)
@@ -276,8 +269,8 @@ test('scheduled entry registers its synchronization promise with the runtime', a
   context.mock.method(console, 'log', () => {})
   const fetcher: typeof fetch = async input => {
     const url = String(input)
-    const channel = channels.find(channel => channel !== 'gitcode' && url === repositories[channel].api)
-    return channel ? Response.json(releasePayload(channel)) : gitcodeWebResponse(url, '2.1.1') ?? new Response('not found', { status: 404 })
+    const channel = channels.find(channel => url === repositories[channel].api)
+    return channel ? Response.json(releasePayload(channel)) : new Response('not found', { status: 404 })
   }
   context.mock.method(globalThis, 'fetch', fetcher)
   const { env, writes } = environment()

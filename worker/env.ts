@@ -12,6 +12,7 @@ export interface DownloadEnv extends ChannelVariables {
 export interface ReleaseTokens {
   GITHUB_TOKEN?: string
   GITEE_TOKEN?: string
+  GITCODE_TOKEN?: string
 }
 
 export interface SyncEnv extends DownloadEnv, ReleaseTokens {}

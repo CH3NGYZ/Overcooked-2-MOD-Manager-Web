@@ -69,24 +69,20 @@ test('a failed mirror retains its last published official links, without overrid
 
 test('GitCode refresh failures log the stage and safe reason while retaining the snapshot', async context => {
   const log = context.mock.method(console, 'error', () => {})
-  const { releases } = repositories.gitcode
-  for (const [tagResponse, listingResponse, expected] of [
-    [new Response('private response', { status: 429 }), null, 'GitCode latest tag: HTTP 429'],
-    [new TypeError('private request details', { cause: { code: 'ECONNRESET' } }), null, 'GitCode latest tag: request failed (ECONNRESET)'],
-    [new TypeError('private request details', { cause: { code: 'UNRECOGNIZED_VALUE' } }), null, 'GitCode latest tag: request failed'],
-    [Response.json({ tag_name: 'v2.6.5' }), new Response('<html>private response</html>'), 'GitCode release list: HTTP 200, invalid JSON'],
-    [Response.json({ tag_name: 'v2.6.5' }), Response.json({ content: [] }), 'GitCode release list: tag v2.6.5 not found'],
-    [Response.json({ tag_name: 'v2.6.5' }), Response.json({ content: [{ tag_name: 'v2.6.5', release_status: 2, assets: { links: [] } }] }),
-      'GitCode attachment validation (v2.6.5): Missing valid windows-x64 asset'],
+  const { api } = repositories.gitcode
+  for (const [response, expected] of [
+    [new Response('private response', { status: 429 }), 'GitCode V5 latest release: HTTP 429'],
+    [new TypeError('private request details', { cause: { code: 'ECONNRESET' } }), 'GitCode V5 latest release: request failed (ECONNRESET)'],
+    [new TypeError('private request details', { cause: { code: 'UNRECOGNIZED_VALUE' } }), 'GitCode V5 latest release: request failed'],
+    [new Response('<html>private response</html>'), 'GitCode V5 latest release: HTTP 200, invalid JSON'],
+    [Response.json({ message: 'private response' }), 'GitCode V5 release validation: Not a stable release'],
+    [Response.json({ tag_name: 'v2.6.5', assets: [] }), 'GitCode V5 release validation: Missing valid windows-x64 asset'],
   ] as const) {
     log.mock.resetCalls()
     const { snapshot, statuses } = await refreshSnapshot(initialDownloads, {}, async input => {
-      if (String(input) === `${releases}/latest/tag`) {
-        if (tagResponse instanceof Error) throw tagResponse
-        return tagResponse
-      }
-      if (String(input) === `${releases}?page=1&per_page=20` && listingResponse) return listingResponse
-      return new Response(null, { status: 503 })
+      if (String(input) !== api) return new Response(null, { status: 503 })
+      if (response instanceof Error) throw response
+      return response
     })
     assert.equal(statuses.gitcode, 'retained')
     assert.equal(snapshot.channels.gitcode, initialDownloads.channels.gitcode)
@@ -103,6 +99,12 @@ test('publishing fails if the previous Pages state is missing, incomplete or con
     return Response.json({ fingerprint, snapshot })
   })
   assert.deepEqual(await read(initialDownloads), { fingerprint, snapshot: initialDownloads })
+  const legacy = structuredClone(initialDownloads)
+  const gitcode = repositories.gitcode
+  for (const asset of Object.values(legacy.channels.gitcode!.assets)) {
+    asset.url = asset.url.replace(`${gitcode.origin}/${gitcode.path}/`, `https://gitcode.com/${gitcode.legacyDownloadPath}/`)
+  }
+  assert.deepEqual(await read(legacy), { fingerprint, snapshot: legacy })
   await assert.rejects(() => readPublishedState(site, async () => new Response(null, { status: 404 })), /HTTP 404/)
   const invalid = structuredClone(initialDownloads)
   delete invalid.channels.github!.assets['windows-x64']

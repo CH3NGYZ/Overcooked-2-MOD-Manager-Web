@@ -5,7 +5,9 @@ export const repositories = {
   gitee: { origin: 'https://gitee.com', path: 'ch3ngyz/Overcooked-2-MOD-Manager', api: 'https://gitee.com/api/v5/repos/ch3ngyz/Overcooked-2-MOD-Manager/releases/latest' },
   gitcode: {
     origin: 'https://atomgit.com', path: 'CH3NGYZ/Overcooked-2-Manager',
-    webPath: 'CH3NGYZ/Overcooked-2-MOD-Manager', releases: 'https://web-api.gitcode.com/api/v2/projects/11322532/releases',
+    api: 'https://api.atomgit.com/api/v5/repos/CH3NGYZ/Overcooked-2-Manager/releases/latest',
+    // Keep validating snapshots published before the switch back to V5.
+    legacyDownloadPath: 'CH3NGYZ/Overcooked-2-MOD-Manager',
   },
 } as const
 
@@ -22,7 +24,7 @@ export function isOfficialDownload(channel: Channel, url: string, tag: string, f
     const parsed = new URL(url)
     const repository = repositories[channel]
     const hosts = channel === 'gitcode' ? ['atomgit.com', 'gitcode.com'] : [new URL(repository.origin).hostname]
-    const paths = channel === 'gitcode' ? [repository.path, repositories.gitcode.webPath] : [repository.path]
+    const paths = channel === 'gitcode' ? [repository.path, repositories.gitcode.legacyDownloadPath] : [repository.path]
     return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port
       && !parsed.search && !parsed.hash && hosts.includes(parsed.hostname)
       && paths.some(path => decodeURIComponent(parsed.pathname) === `/${path}/releases/download/${tag}/${filename}`)

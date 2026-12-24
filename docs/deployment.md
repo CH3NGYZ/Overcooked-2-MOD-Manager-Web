@@ -55,7 +55,7 @@ Pages 不部署 Functions、`_worker.js` 或 KV 绑定。浏览器不查询 Rele
 
 `DOWNLOAD_CHANNEL_ORDER_ZH_CN`（默认 `gitee,gitcode,github`）和 `DOWNLOAD_CHANNEL_ORDER_DEFAULT`（默认 `github,gitcode,gitee`）可作为 GitHub Actions Variables 传给 Pages 构建。两者都必须是三个渠道的完整排列。简中推荐只在可用的同版本渠道中按配置排序；其他语言用默认顺序。旧的静态 `/download/<目标>/latest` 链接无法按语言匹配，使用默认推荐；网页按钮仍按用户语言选址。显式渠道链接继续对应各自渠道。
 
-GitHub 和 Gitee 使用公开 API，可选 Actions Secrets `RELEASE_GITHUB_TOKEN`、`RELEASE_GITEE_TOKEN`（本地构建使用 `GITHUB_TOKEN`、`GITEE_TOKEN`）。只授予最小读取权限，不把 Token 写进仓库、HTML 或下载链接。GitCode 只用公开网页接口 `web-api.gitcode.com` 读取最新正式版 tag 和对应附件，不请求 `/api/v5`，也不需要 Token。网页接口未公开承诺稳定性；请求失败、tag 找不到对应记录或三个安装包未齐时，使用已有快照（未配置 `PAGES_SITE_URL` 的 Pages 构建使用内置初始快照），不猜测地址。
+GitHub 和 Gitee 使用公开 API，可选 Actions Secrets `RELEASE_GITHUB_TOKEN`、`RELEASE_GITEE_TOKEN`（构建环境变量为 `GITHUB_TOKEN`、`GITEE_TOKEN`）。GitCode 只使用官方 V5 `releases/latest` 接口获取正式版 tag 和附件，不请求网页接口；如果遇到匿名限流，可以在 Pages 的构建环境中配置 `GITCODE_TOKEN`，或给 Actions 配置 `RELEASE_GITCODE_TOKEN`。只授予最小读取权限，不把 Token 写进仓库、HTML 或下载链接。GitCode 请求或校验失败时，日志记录失败阶段和原因，下载继续使用已有快照（未配置 `PAGES_SITE_URL` 的 Pages 构建使用内置初始快照）。
 
 ## EdgeOne Makers
 

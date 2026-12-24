@@ -20,7 +20,7 @@ test('all message keys cover the manager’s 12 languages with matching placehol
       assert.deepEqual(parameters(table[locale]), parameters(table.en), `${key}:${locale}`)
     }
   }
-  assert.equal(translate('zh-CN', 'hero.title'), '专为《胡闹厨房2》设计，轻松使用。')
+  assert.equal(translate('zh-CN', 'hero.title'), '专为《胡闹厨房2》设计，使用超便捷。')
   assert.equal(translate('en', 'download.alternatives', { platform: 'Windows' }), 'Alternative Windows downloads')
 })
 

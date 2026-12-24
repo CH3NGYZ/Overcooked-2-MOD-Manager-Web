@@ -58,12 +58,12 @@ export const generalMessages = {
     ru: 'Перейти к основному содержанию', pl: 'Przejdź do głównej treści', 'pt-BR': 'Ir para o conteúdo principal',
   },
   'hero.title': {
-    'zh-CN': '专为《胡闹厨房2》设计，轻松使用。', 'zh-TW': '專為《胡鬧廚房2》設計，輕鬆使用。', en: 'Made for Overcooked! 2. Easy to use.',
-    ja: 'Overcooked! 2 専用。かんたんに使えます。', ko: 'Overcooked! 2 전용, 쉽고 간편하게.',
-    de: 'Für Overcooked! 2 gemacht. Einfach zu bedienen.', fr: 'Conçu pour Overcooked! 2. Facile à utiliser.',
-    it: 'Pensato per Overcooked! 2. Facile da usare.', 'es-ES': 'Diseñado para Overcooked! 2. Fácil de usar.',
-    ru: 'Создано для Overcooked! 2. Просто в использовании.', pl: 'Stworzony dla Overcooked! 2. Prosty w obsłudze.',
-    'pt-BR': 'Feito para Overcooked! 2. Fácil de usar.',
+    'zh-CN': '专为《胡闹厨房2》设计，使用超便捷。', 'zh-TW': '專為《胡鬧廚房2》設計，使用超方便。', en: 'Made for Overcooked! 2. Super easy to use.',
+    ja: 'Overcooked! 2 専用。操作はとっても簡単。', ko: 'Overcooked! 2 전용, 사용이 정말 간편해요.',
+    de: 'Für Overcooked! 2 gemacht. Super einfach zu bedienen.', fr: 'Conçu pour Overcooked! 2. Super simple à utiliser.',
+    it: 'Pensato per Overcooked! 2. Facilissimo da usare.', 'es-ES': 'Diseñado para Overcooked! 2. Facilísimo de usar.',
+    ru: 'Создано для Overcooked! 2. Пользоваться проще простого.', pl: 'Stworzony dla Overcooked! 2. Wyjątkowo prosty w obsłudze.',
+    'pt-BR': 'Feito para Overcooked! 2. Superfácil de usar.',
   },
   'hero.description': {
     'zh-CN': '让每一次联机都轻松开场。', 'zh-TW': '讓每一次連線都輕鬆開場。', en: 'Less setup, more time cooking together.',

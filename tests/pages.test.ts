@@ -45,15 +45,18 @@ test('a failed mirror retains its last published official links, without overrid
   context.mock.method(console, 'log', () => {})
   const prior = structuredClone(initialDownloads)
   prior.channels.gitee = parseRelease(releasePayload('gitee', '2.6.0'), 'gitee', prior.updatedAt)
+  prior.channels.gitcode = parseRelease(releasePayload('gitcode', '2.6.0'), 'gitcode', prior.updatedAt)
   const { snapshot: next } = await refreshSnapshot(prior, {}, async input => {
     if (String(input).startsWith('https://api.github.com/')) return Response.json(releasePayload('github', '2.6.1'))
     return new Response(null, { status: 503 })
   })
   const pages = renderPages(template, next, defaultChannelOrder)
   const { downloadLinks } = bootstrapFrom(pages['index.html'])
-  assert.deepEqual(staticDownload('windows-x64', 'gitee', 'zh-CN', downloadLinks), {
-    url: prior.channels.gitee.assets['windows-x64']?.url, version: '2.6.0',
-  })
+  for (const channel of ['gitee', 'gitcode'] as const) {
+    assert.deepEqual(staticDownload('windows-x64', channel, 'zh-CN', downloadLinks), {
+      url: prior.channels[channel]!.assets['windows-x64']?.url, version: '2.6.0',
+    })
+  }
   for (const locale of ['zh-CN', 'en'] as const) {
     assert.deepEqual(staticDownload('windows-x64', 'latest', locale, downloadLinks), {
       url: next.channels.github!.assets['windows-x64']?.url, version: '2.6.1',

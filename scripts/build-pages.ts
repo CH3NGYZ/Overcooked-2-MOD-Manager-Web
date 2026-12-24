@@ -68,7 +68,7 @@ async function main() {
   const env = process.env
   const previous = env.PAGES_SITE_URL ? await readPublishedState(env.PAGES_SITE_URL) : undefined
   const { snapshot, statuses } = await refreshSnapshot(previous?.snapshot ?? initialDownloads, {
-    GITHUB_TOKEN: env.GITHUB_TOKEN, GITEE_TOKEN: env.GITEE_TOKEN, GITCODE_TOKEN: env.GITCODE_TOKEN,
+    GITHUB_TOKEN: env.GITHUB_TOKEN, GITEE_TOKEN: env.GITEE_TOKEN,
   })
   console.log('Pages release refresh:', statuses)
   const channelOrder = resolveChannelOrder({

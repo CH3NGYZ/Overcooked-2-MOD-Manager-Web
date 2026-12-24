@@ -79,15 +79,35 @@ async function fetchGithubReleasePage(fetcher: typeof fetch, checkedAt: string):
   return parseRelease({ tag_name: tag, assets }, 'github', checkedAt)
 }
 
+async function fetchGitCodeRelease(headers: Headers, fetcher: typeof fetch, checkedAt: string): Promise<ChannelRelease> {
+  const { releases } = repositories.gitcode
+  const latest = object(await readJson(`${releases}/latest/tag`, headers, fetcher))
+  const tag = latest?.tag_name
+  if (typeof tag !== 'string' || !/^v?\d+\.\d+\.\d+$/.test(tag)) throw new Error('Invalid GitCode latest release tag')
+
+  // shortcut: look in the first page; add pagination if a maintained release is pinned further back.
+  const listing = object(await readJson(`${releases}?page=1&per_page=20`, headers, fetcher))
+  const release = Array.isArray(listing?.content) ? listing.content.map(object).find(row => row?.tag_name === tag) : undefined
+  // Web API release_status: 0 = regular, 1 = prerelease, 2 = marked latest.
+  const links = object(release?.assets)?.links
+  if (!release || (release.release_status !== 0 && release.release_status !== 2) || !Array.isArray(links)) {
+    throw new Error('GitCode latest stable release or attachments not found')
+  }
+  const assets = links.flatMap(value => {
+    const link = object(value)
+    return link?.external === false && typeof link.attachment_id === 'string' && link.attachment_id
+      ? [{ name: link.name, url: link.url, type: 'attach', size: link.size_bytes }] : []
+  })
+  return parseRelease({ ...release, assets }, 'gitcode', checkedAt)
+}
+
 export async function fetchRelease(channel: Channel, env: ReleaseTokens, fallbackTag: string | undefined,
   fetcher: typeof fetch = fetch, checkedAt = new Date().toISOString()): Promise<ChannelRelease> {
   const headers = new Headers({ Accept: 'application/json', 'User-Agent': 'OC2ModManager-Website/1.0' })
-  const token = channel === 'github' ? env.GITHUB_TOKEN : channel === 'gitee' ? env.GITEE_TOKEN : env.GITCODE_TOKEN
+  if (channel === 'gitcode') return fetchGitCodeRelease(headers, fetcher, checkedAt)
+  const token = channel === 'github' ? env.GITHUB_TOKEN : env.GITEE_TOKEN
   const api = new URL(repositories[channel].api)
-  if (token) {
-    if (channel === 'gitcode') api.searchParams.set('access_token', token)
-    else headers.set('Authorization', `${channel === 'github' ? 'Bearer' : 'token'} ${token}`)
-  }
+  if (token) headers.set('Authorization', `${channel === 'github' ? 'Bearer' : 'token'} ${token}`)
   try {
     return parseRelease(await readJson(api.toString(), headers, fetcher), channel, checkedAt)
   } catch {

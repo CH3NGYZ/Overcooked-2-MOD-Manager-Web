@@ -18,6 +18,22 @@ export function releasePayload(channel: Channel, version = '2.1.1') {
   }
 }
 
+export function gitcodeWebRelease(version = '2.1.1') {
+  const payload = releasePayload('gitcode', version)
+  return {
+    tag_name: payload.tag_name,
+    release_status: 2,
+    created_at: payload.published_at,
+    assets: { links: payload.assets.map(asset => ({
+      name: asset.name,
+      url: `https://gitcode.com/${repositories.gitcode.webPath}/releases/download/${payload.tag_name}/${asset.name}`,
+      external: false,
+      attachment_id: '123',
+      size_bytes: asset.size,
+    })) },
+  }
+}
+
 export function giteePage(version = '2.1.1') {
   const payload = releasePayload('gitee', version)
   return {

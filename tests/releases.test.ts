@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { channels, targets } from '../shared/downloads.ts'
 import { repositories } from '../shared/sources.ts'
 import { fetchRelease, parseRelease } from '../worker/releases.ts'
-import { environment, giteePage, releasePayload } from './helpers.ts'
+import { environment, giteePage, gitcodeWebRelease, releasePayload } from './helpers.ts'
 
 const checkedAt = '2026-11-14T02:00:00Z'
 
@@ -59,17 +59,48 @@ test('Gitee falls back from API 403 to the official tag page without forwarding 
   assert.equal(requests[1]!.url, `${repositories.gitee.origin}/${repositories.gitee.path}/releases/tag/v2.1.1`)
 })
 
-test('GitCode uses its query-token API contract and an HTML response never becomes release metadata', async () => {
-  const { env } = environment()
-  env.GITCODE_TOKEN = 'test-only-token'
+test('GitCode uses only the public web API and matches the latest tag to its attachments', async () => {
+  const { releases } = repositories.gitcode
+  const latest = gitcodeWebRelease('2.2.0')
+  const requests: string[] = []
   const fetcher: typeof fetch = async (input, init) => {
-    const url = new URL(String(input))
-    assert.equal(url.searchParams.get('access_token'), 'test-only-token')
+    const url = String(input)
+    requests.push(url)
     assert.equal(new Headers(init?.headers).get('Authorization'), null)
-    return Response.json(releasePayload('gitcode'))
+    if (url === `${releases}/latest/tag`) return Response.json({ tag_name: latest.tag_name, assets: null })
+    assert.equal(url, `${releases}?page=1&per_page=20`)
+    return Response.json({ content: [gitcodeWebRelease('2.3.0'), latest] })
   }
-  assert.equal((await fetchRelease('gitcode', env, undefined, fetcher)).version, '2.1.1')
-  await assert.rejects(fetchRelease('github', env, undefined, async () => new Response('<html>verification</html>')))
+  const result = await fetchRelease('gitcode', { GITHUB_TOKEN: 'github-only', GITEE_TOKEN: 'gitee-only' }, 'v2.3.0', fetcher, checkedAt)
+  assert.deepEqual(requests, [`${releases}/latest/tag`, `${releases}?page=1&per_page=20`])
+  assert.equal(result.version, '2.2.0')
+  assert.deepEqual(Object.keys(result.assets), [...targets])
+  assert.equal(result.assets['windows-x64']?.url, latest.assets.links[0]?.url)
+  assert.equal(result.assets['windows-x64']?.size, 12345)
+})
+
+test('GitCode rejects unavailable or mismatched data, incomplete releases and unsafe attachments', async () => {
+  const { releases } = repositories.gitcode
+  const latest = gitcodeWebRelease()
+  const links = latest.assets.links
+  const badListings = [
+    { content: [gitcodeWebRelease('2.1.0')] },
+    { content: [{ ...latest, release_status: 1 }] },
+    ...[links.slice(1), [{ ...links[0]!, external: true }, ...links.slice(1)],
+      [{ ...links[0]!, url: 'https://attacker.example/setup.exe' }, ...links.slice(1)]].map(links => ({
+      content: [{ ...latest, assets: { links } }],
+    })),
+  ]
+  for (const listing of badListings) {
+    await assert.rejects(fetchRelease('gitcode', {}, undefined, async input => String(input) === `${releases}/latest/tag`
+      ? Response.json({ tag_name: latest.tag_name }) : Response.json(listing)))
+  }
+  for (const response of [new Response('rate limited', { status: 429 }), new Response('<html>verification</html>'), Response.json({ tag_name: 'v2.1.1-beta' })]) {
+    await assert.rejects(fetchRelease('gitcode', {}, undefined, async input => {
+      assert.equal(String(input), `${releases}/latest/tag`)
+      return response
+    }))
+  }
 })
 
 test('GitHub API failure falls back to actual public release attachments without forwarding its token', async () => {

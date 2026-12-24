@@ -16,9 +16,10 @@ export function renderPages(template: string, snapshot: DownloadSnapshot, channe
   const downloadLinks: StaticDownloadLinks = {}
   for (const target of targets) {
     for (const channel of channels) {
-      const url = snapshot.channels[channel]?.assets[target]?.url
-      if (!url) throw new Error(`Missing Pages download: ${target}/${channel}`)
-      downloadLinks[downloadPath(target, channel)] = new URL(url).href
+      const release = snapshot.channels[channel]
+      const url = release?.assets[target]?.url
+      if (!release || !url) throw new Error(`Missing Pages download: ${target}/${channel}`)
+      downloadLinks[downloadPath(target, channel)] = { url: new URL(url).href, version: release.version }
     }
     for (const [order, locale] of [[channelOrder.default], [channelOrder.zhCN, 'zh-CN']] as const) {
       const channel = preferredChannel(snapshot, target, order)!
@@ -27,7 +28,7 @@ export function renderPages(template: string, snapshot: DownloadSnapshot, channe
   }
   const bootstrap: SiteBootstrap = { channelOrder, downloadLinks }
   const redirects = Object.entries(downloadLinks).filter(([path]) => !path.includes('?'))
-    .map(([path, location]) => `${path} ${location} 302`).join('\n')
+    .map(([path, { url }]) => `${path} ${url} 302`).join('\n')
   return {
     'index.html': injectPage(template, bootstrap, 'zh-CN'),
     'thanks.html': injectPage(template, bootstrap, 'zh-CN', 'thanks'),

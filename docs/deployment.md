@@ -7,13 +7,17 @@
 | 站点产物 | `npm run build:pages` → `dist-pages/` | `npm run build` → `dist/` |
 | 页面 | `/`、`/thanks`、`/privacy` 均为 Pages 静态 HTML | Makers 托管 Vue 页面 |
 | 下载 | 页面直连上游官方附件；旧 `/download/…` 由 Pages `_redirects` 返回 302 | Edge Function 读取 Makers 的 `DOWNLOADS` KV 后返回 302 |
-| 更新 | GitHub Actions 每 15 分钟重新构建；产物有变化才上传 | Makers 每天北京时间 02:00 同步本平台 KV |
+| 更新 | Git 集成随网站仓库推送构建；也可用 Direct Upload 配合 GitHub Actions 每 15 分钟刷新 | Makers 每天北京时间 02:00 同步本平台 KV |
 
-Pages 不部署 Functions、`_worker.js` 或 KV 绑定。浏览器不查询 Release API，也不需要额外请求下载清单。Windows 仍先打开 `/thanks?channel=…&lang=…&start=1`，感谢页从自身 HTML 中取得链接并在 iframe 中启动下载，不经本站下载接口。macOS 按钮直接打开官方附件。页面正文不显示版本号；附件 URL 和文件名包含必要的版本号。
+Pages 不部署 Functions、`_worker.js` 或 KV 绑定。浏览器不查询 Release API，也不需要额外请求下载清单。Windows 仍先打开 `/thanks?channel=…&lang=…&start=1`，感谢页从自身 HTML 中取得链接并在 iframe 中启动下载，不经本站下载接口。macOS 按钮直接打开官方附件。构建将版本号和下载地址从同一份 Release 快照写入 HTML，主按钮显示推荐渠道的版本，下拉菜单显示各渠道的版本。
 
 ## 首次部署到 Pages
 
-1. 在 Cloudflare **Workers & Pages → Create application → Pages** 新建 **Direct Upload** 项目，生产分支设为 `main`。以下以 `oc2-mod-manager-web` 为项目名，实际以控制台为准。不要把仓库接到 Pages 的 Git 自动构建；本项目由 GitHub Actions 构建后上传。
+如果使用 **Connect to Git**，选择 `main` 为生产分支，框架预设选 Vue，构建命令覆写为 `npm run build:pages`，输出目录为 `dist-pages`，根目录留空，设置 `NODE_VERSION=24.11.0`。网站仓库推送会触发构建，不需要配置 Actions API Token；上游管理器单独发布 Release 不会触发构建。
+
+如果需要由 GitHub Actions 定时刷新，按以下步骤使用 Direct Upload：
+
+1. 在 Cloudflare **Workers & Pages → Create application → Pages** 新建 **Direct Upload** 项目，生产分支设为 `main`。以下以 `oc2-mod-manager-web` 为项目名，实际以控制台为准。
 2. 从仓库根目录执行首发，先不设置 `PAGES_SITE_URL`：
 
    ```sh

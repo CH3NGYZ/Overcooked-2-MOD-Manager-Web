@@ -32,7 +32,7 @@ export interface ChannelOrder {
   default: Channel[]
 }
 
-export type StaticDownloadLinks = Record<string, string>
+export type StaticDownloadLinks = Record<string, { url: string; version: string }>
 
 export interface SiteBootstrap {
   channelOrder: ChannelOrder
@@ -104,9 +104,13 @@ export function downloadPath(target: DownloadTarget, channel: DownloadChannel, l
   return locale ? `${path}?lang=${encodeURIComponent(locale)}` : path
 }
 
-export function installerLink(target: DownloadTarget, channel: DownloadChannel, locale: Locale, links?: StaticDownloadLinks): string {
+export function staticDownload(target: DownloadTarget, channel: DownloadChannel, locale: Locale, links?: StaticDownloadLinks) {
   const key = downloadPath(target, channel, channel === 'latest' && locale === 'zh-CN' ? locale : undefined)
-  return links?.[key] ?? downloadPath(target, channel, locale)
+  return links?.[key]
+}
+
+export function installerLink(target: DownloadTarget, channel: DownloadChannel, locale: Locale, links?: StaticDownloadLinks): string {
+  return staticDownload(target, channel, locale, links)?.url ?? downloadPath(target, channel, locale)
 }
 
 export function downloadEntryPath(target: DownloadTarget, channel: DownloadChannel, locale: Locale, links?: StaticDownloadLinks): string {

@@ -42,7 +42,7 @@ onMounted(() => {
       </ol>
       <img class="download-guide-demo" src="/edge-download-guide.gif" width="532" height="718" alt="" />
     </aside>
-    <iframe v-if="installerHref" :name="frameName" :src="automaticHref" :title="t('download.windows')" sandbox="allow-downloads" hidden />
+    <iframe v-if="installerHref" :name="frameName" :src="automaticHref" :title="t('download.windowsInstaller')" sandbox="allow-downloads" hidden />
   </article>
 </template>
 

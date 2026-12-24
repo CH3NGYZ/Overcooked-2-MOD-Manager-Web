@@ -9,7 +9,7 @@
 - 自动识别 Windows / macOS，Mac 分别提供 Apple Silicon 和 Intel 安装包，也可手动切换系统。
 - 简体中文优先 Gitee，其余语言优先 GitHub；每个下载按钮都有 Gitee / GitCode / GitHub 渠道菜单。
 - Windows 下载先打开五语感谢页，再自动下载，可手动重试。也可从首页去 Microsoft Store；macOS 直接下载。
-- 页面不显示版本号。Pages 在构建时生成下载地址，浏览器直连官方附件；EdgeOne 在点击时查询本平台 KV。上游临时失败会保留各渠道最后一次有效地址。
+- Pages 构建时将各渠道的版本号和下载地址一起写入页面。主按钮显示推荐渠道的版本，下拉菜单显示各渠道自己的版本，浏览器直连官方附件；EdgeOne 仍在点击时查询本平台 KV，不显示版本号。
 - 页脚提供五语[隐私政策](https://oc2modmanager.ch3ng.top/privacy?lang=zh-CN)。
 
 管理器项目：[CH3NGYZ/Overcooked-2-MOD-Manager](https://github.com/CH3NGYZ/Overcooked-2-MOD-Manager)。网站源码与管理器独立维护。
@@ -31,7 +31,7 @@ npm run dev:pages
 
 ## 部署
 
-- **Cloudflare Pages**：以 `dist-pages/` 做 Direct Upload；用 GitHub Actions 每 15 分钟构建，仅在产物变化时上传。不部署 Pages Functions，也不需要 Cloudflare KV。首发后可在 Actions 中手动触发更新。
+- **Cloudflare Pages**：从 GitHub 导入可在推送后自动构建 `dist-pages/`；若需要定时刷新，也可用 Direct Upload 配合 GitHub Actions。不部署 Pages Functions，也不需要 Cloudflare KV。
 - **EdgeOne Makers**：使用 `edgeone.json`、`edge-functions/` 和 `dist/`；绑定 `DOWNLOADS` KV 后由 Makers 独立每日同步。
 - **原 Cloudflare Worker**：`npm run deploy` 仅用于旧环境或回滚，不是 Pages 发布命令。
 

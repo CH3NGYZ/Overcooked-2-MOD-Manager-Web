@@ -9,8 +9,8 @@
 
          一站式MOD管理，全免费、超便捷
                 产品介绍
-        [Microsoft Store] [Windows 下载 | v]
-                              来源 / 版本
+        [Microsoft Store] [Windows v版本号 | ▾]
+                             下拉：渠道 / 版本
            Windows   macOS   全部版本
 
           完整的管理器总览截图

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { channels, defaultChannelOrder, downloadEntryPath, installerLink, targets, type SiteBootstrap } from '../shared/downloads.ts'
+import { channels, defaultChannelOrder, downloadEntryPath, installerLink, staticDownload, targets, type SiteBootstrap } from '../shared/downloads.ts'
 import { initialDownloads } from '../shared/initial-downloads.ts'
 import { readPublishedState, renderPages } from '../scripts/build-pages.ts'
 import { parseRelease } from '../worker/releases.ts'
@@ -26,8 +26,10 @@ test('Pages emits static HTML and legacy redirects, and direct download buttons 
   assert.equal(redirects.length, 12)
   for (const target of targets) {
     for (const channel of channels) {
-      const url = initialDownloads.channels[channel]!.assets[target]!.url
+      const release = initialDownloads.channels[channel]!
+      const url = release.assets[target]!.url
       assert.ok(redirects.includes(`/download/${target}/${channel} ${url} 302`))
+      assert.deepEqual(staticDownload(target, channel, 'ja', downloadLinks), { url, version: release.version })
       assert.equal(installerLink(target, channel, 'ja', downloadLinks), url)
     }
     assert.equal(installerLink(target, 'latest', 'zh-CN', downloadLinks), initialDownloads.channels.gitee!.assets[target]!.url)
@@ -48,9 +50,16 @@ test('a failed mirror retains its last published official links, without overrid
     return new Response(null, { status: 503 })
   })
   const pages = renderPages(template, next, defaultChannelOrder)
-  const { downloadLinks } = bootstrapFrom(pages['thanks.html'])
-  assert.equal(installerLink('windows-x64', 'gitee', 'zh-CN', downloadLinks), prior.channels.gitee.assets['windows-x64']?.url)
-  assert.equal(installerLink('windows-x64', 'latest', 'zh-CN', downloadLinks), next.channels.github!.assets['windows-x64']?.url)
+  const { downloadLinks } = bootstrapFrom(pages['index.html'])
+  assert.deepEqual(staticDownload('windows-x64', 'gitee', 'zh-CN', downloadLinks), {
+    url: prior.channels.gitee.assets['windows-x64']?.url, version: '2.6.0',
+  })
+  for (const locale of ['zh-CN', 'en'] as const) {
+    assert.deepEqual(staticDownload('windows-x64', 'latest', locale, downloadLinks), {
+      url: next.channels.github!.assets['windows-x64']?.url, version: '2.6.1',
+    })
+  }
+  assert.equal(staticDownload('windows-x64', 'latest', 'zh-CN'), undefined)
   assert.deepEqual(renderPages(template, { ...next, updatedAt: '2026-12-24T00:00:00Z' }, defaultChannelOrder), pages)
 })
 

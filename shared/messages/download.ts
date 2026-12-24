@@ -1,7 +1,7 @@
 import type { MessageTable } from '../locale.ts'
 
 export const downloadMessages = {
-  'download.windows': { 'zh-CN': 'Windows 下载', 'zh-TW': 'Windows 下載', en: 'Download for Windows', ja: 'Windows 版', ko: 'Windows 다운로드' },
+  'download.windowsInstaller': { 'zh-CN': 'Windows 安装包', 'zh-TW': 'Windows 安裝檔', en: 'Windows installer', ja: 'Windows インストーラー', ko: 'Windows 설치 파일' },
   'download.store': { 'zh-CN': '从 Microsoft 商店获取', 'zh-TW': '從 Microsoft Store 取得', en: 'Get it on Microsoft Store', ja: 'Microsoft Store で入手', ko: 'Microsoft Store에서 받기' },
   'download.arm': { 'zh-CN': 'Apple Silicon', 'zh-TW': 'Apple Silicon', en: 'Apple Silicon', ja: 'Apple Silicon', ko: 'Apple Silicon' },
   'download.intel': { 'zh-CN': 'Intel', 'zh-TW': 'Intel', en: 'Intel', ja: 'Intel', ko: 'Intel' },

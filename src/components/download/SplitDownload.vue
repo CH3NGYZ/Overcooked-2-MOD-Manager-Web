@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
-import { downloadEntryPath, type Channel, type DownloadTarget } from '../../../shared/downloads.ts'
+import { downloadEntryPath, staticDownload, type Channel, type DownloadTarget } from '../../../shared/downloads.ts'
 import { useSiteBootstrap } from '../../bootstrap.ts'
 import { useLocale } from '../../composables/useLocale.ts'
 import AppIcon from '../AppIcon.vue'
@@ -12,12 +12,14 @@ const opened = shallowRef(false)
 const root = useTemplateRef<HTMLDivElement>('root')
 const toggle = useTemplateRef<HTMLButtonElement>('toggle')
 const menuId = `download-menu-${useId()}`
-const label = computed(() => t(props.target === 'windows-x64' ? 'download.windows' : props.target === 'macos-arm64' ? 'download.arm' : 'download.intel'))
-const platformLabel = computed(() => props.target === 'windows-x64' ? 'Windows' : `macOS ${label.value}`)
+const label = computed(() => props.target === 'windows-x64' ? 'Windows' : t(props.target === 'macos-arm64' ? 'download.arm' : 'download.intel'))
+const platformLabel = computed(() => props.target === 'windows-x64' ? label.value : `macOS ${label.value}`)
 const primaryHref = computed(() => downloadEntryPath(props.target, 'latest', locale.value, downloadLinks))
+const primaryVersion = computed(() => staticDownload(props.target, 'latest', locale.value, downloadLinks)?.version)
 const options = computed(() => props.order.map(channel => ({
   channel,
   href: downloadEntryPath(props.target, channel, locale.value, downloadLinks),
+  version: staticDownload(props.target, channel, locale.value, downloadLinks)?.version,
 })))
 
 function close(restoreFocus = false) {
@@ -74,6 +76,7 @@ onBeforeUnmount(() => {
       <a class="download-primary" :href="primaryHref">
         <AppIcon :name="target === 'windows-x64' ? 'windows' : 'apple'" />
         <span>{{ label }}</span>
+        <span v-if="primaryVersion" class="download-version">v{{ primaryVersion }}</span>
       </a>
       <button ref="toggle" class="download-toggle" type="button" :aria-label="t('download.alternatives', { platform: platformLabel })" :aria-controls="menuId" aria-haspopup="menu" :aria-expanded="opened" @click="toggleMenu" @keydown.down.prevent="open()" @keydown.up.prevent="open(true)">
         <AppIcon name="chevron" />
@@ -85,6 +88,7 @@ onBeforeUnmount(() => {
     <div v-if="opened" :id="menuId" class="channel-menu" role="menu" :aria-label="t('download.channels')" @keydown="onMenuKey">
       <a v-for="option in options" :key="option.channel" class="channel-option" role="menuitem" :href="option.href" tabindex="-1" @click="close()">
         <span class="channel-title">{{ t(`channel.${option.channel}`) }}</span>
+        <span v-if="option.version" class="download-version">v{{ option.version }}</span>
         <AppIcon class="channel-arrow" name="download" />
       </a>
     </div>
@@ -106,6 +110,8 @@ onBeforeUnmount(() => {
 .channel-option:hover, .channel-option:focus-visible { background: #f3f4f7; }
 .channel-option:focus-visible { outline: 2px solid #a96800; outline-offset: 0; }
 .channel-title { font-size: .875rem; font-weight: 600; }
+.download-version { font-size: .8125rem; font-weight: 500; white-space: nowrap; }
+.channel-option .download-version { margin-inline-start: auto; color: var(--color-muted); }
 .channel-arrow { width: 1rem; height: 1rem; color: var(--color-muted); }
 @media (max-width: 640px) {
   .channel-menu { width: var(--download-width); }

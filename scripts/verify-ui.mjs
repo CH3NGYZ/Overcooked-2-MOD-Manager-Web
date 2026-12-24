@@ -207,7 +207,9 @@ try {
       const { page, context } = await createPage(language, width)
       const label = `${language}-${width}-windows`
       assert.equal(await page.locator('html').getAttribute('lang'), language)
-      assertThanksUrl(await page.locator('.download-primary').getAttribute('href'), 'latest', language, true)
+      const primary = page.locator('.download-primary')
+      assertThanksUrl(await primary.getAttribute('href'), 'latest', language, true)
+      assert.match((await primary.textContent()).trim(), pages ? /^Windows\s*v\d+\.\d+\.\d+$/ : /^Windows$/)
       const store = page.getByRole('link', { name: translate(language, 'download.store'), exact: true })
       assert.equal(await store.getAttribute('href'), storeUrl)
       assert.equal(await store.getAttribute('target'), '_blank')
@@ -272,8 +274,10 @@ try {
       const requests = await watchInstaller(page, channel, language)
       await page.locator('.download-toggle').click()
       const link = page.getByRole('menuitem', { name: translate(language, `channel.${channel}`) })
+      const version = pages ? await link.locator('.download-version').textContent() : undefined
       assertThanksUrl(await link.getAttribute('href'), channel, language, true)
       await assertDownload(page, link, requests)
+      if (pages) assert.equal(version, `v${requests[0].filename.split('_')[1]}`)
       assertThanksUrl(page.url(), channel, language, false)
       const label = `thanks-${language}-${width}-${channel}`
       await measureThanks(page, label, language)

@@ -1,7 +1,7 @@
 import { channels, isTarget, type Channel, type DownloadSnapshot } from '../shared/downloads.ts'
 import { initialDownloads } from '../shared/initial-downloads.ts'
 import { assetFilename, isOfficialDownload } from '../shared/sources.ts'
-import { fetchRelease, object } from './releases.ts'
+import { fetchRelease, object, ReleaseMetadataError } from './releases.ts'
 import type { DownloadEnv, ReleaseTokens, SyncEnv } from './env.ts'
 
 export const snapshotKey = 'downloads:v1'
@@ -52,6 +52,8 @@ export async function refreshSnapshot(previous: DownloadSnapshot, env: ReleaseTo
     if (result.status === 'fulfilled') {
       next.channels[channel] = result.value
       statuses[channel] = 'updated'
+    } else if (channel === 'gitcode' && result.reason instanceof ReleaseMetadataError) {
+      console.error('downloads_sync_failed', { channel, error: result.reason.message })
     } else console.error('downloads_sync_failed', { channel })
   }
   return { snapshot: Object.values(statuses).some(status => status === 'updated') ? next : previous, statuses }

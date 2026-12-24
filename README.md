@@ -5,12 +5,12 @@
 **官方网站：[oc2modmanager.ch3ng.top](https://oc2modmanager.ch3ng.top/?lang=zh-CN)**
 
 - 展示管理器的真实总览截图，适配桌面与手机。
-- 支持简体中文、繁体中文、English、日本語、한국어；默认读取浏览器语言，手动选择会保留。
+- 与管理器一致，支持简体中文、繁体中文、英语、日语、韩语、德语、法语、意大利语、西班牙语（西班牙）、俄语、波兰语和葡萄牙语（巴西）。默认读取浏览器语言，手动选择会保留。
 - 自动识别 Windows / macOS，Mac 分别提供 Apple Silicon 和 Intel 安装包，也可手动切换系统。
 - 简体中文优先 Gitee，其余语言优先 GitHub；每个下载按钮都有 Gitee / GitCode / GitHub 渠道菜单。
-- Windows 下载先打开五语感谢页，再自动下载，可手动重试。也可从首页去 Microsoft Store；macOS 直接下载。
+- Windows 下载先打开当前语言的感谢页，再自动下载，可手动重试。也可从首页去 Microsoft Store；macOS 直接下载。
 - Pages 构建时将各渠道的版本号和下载地址一起写入页面。主按钮显示推荐渠道的版本，下拉菜单显示各渠道自己的版本，浏览器直连官方附件；EdgeOne 仍在点击时查询本平台 KV，不显示版本号。
-- 页脚提供五语[隐私政策](https://oc2modmanager.ch3ng.top/privacy?lang=zh-CN)。
+- 页脚提供 12 种语言的[隐私政策](https://oc2modmanager.ch3ng.top/privacy?lang=zh-CN)。
 
 管理器项目：[CH3NGYZ/Overcooked-2-MOD-Manager](https://github.com/CH3NGYZ/Overcooked-2-MOD-Manager)。网站源码与管理器独立维护。
 
@@ -42,7 +42,7 @@ npm run dev:pages
 | 目录 | 职责 |
 | --- | --- |
 | `src/` | 首页、隐私页、下载控件、感谢页和多语言交互 |
-| `shared/` | 五语文案、下载选择、上游地址校验和初始快照 |
+| `shared/` | 12 种语言的文案、下载选择、上游地址校验和初始快照 |
 | `scripts/build-pages.ts` | 复用 Release 校验，生成 Pages HTML、下载跳转和构建状态 |
 | `wrangler.jsonc` / `wrangler.worker.jsonc` | Pages Direct Upload / 旧 Worker 回滚配置 |
 | `worker/` | Release 解析和快照更新；旧 Worker 的路由及 KV |

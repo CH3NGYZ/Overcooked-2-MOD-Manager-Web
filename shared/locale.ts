@@ -1,9 +1,11 @@
-export const locales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'] as const
-export type Locale = typeof locales[number]
+// Keep the website's language codes and labels aligned with the manager's locale/labels.json.
+export const localeNames = {
+  en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano', ko: '한국어', 'es-ES': 'Español (España)',
+  'zh-CN': '简体中文', 'zh-TW': '繁體中文', ru: 'Русский', ja: '日本語', pl: 'Polski', 'pt-BR': 'Português (Brasil)',
+} as const
+export type Locale = keyof typeof localeNames
+export const locales = Object.keys(localeNames) as readonly Locale[]
 export type MessageTable = Record<string, Record<Locale, string>>
-export const localeNames: Record<Locale, string> = {
-  'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English', ja: '日本語', ko: '한국어',
-}
 
 export function isLocale(value: string | null | undefined): value is Locale {
   return locales.some(locale => locale === value)
@@ -15,9 +17,9 @@ export function detectLocale(languages: readonly string[]): Locale {
     if (/^zh(?:-|$)/.test(normalized)) {
       return /(?:^|-)hant(?:-|$)|(?:^|-)(tw|hk|mo)(?:-|$)/.test(normalized) ? 'zh-TW' : 'zh-CN'
     }
-    if (/^en(?:-|$)/.test(normalized)) return 'en'
-    if (/^ja(?:-|$)/.test(normalized)) return 'ja'
-    if (/^ko(?:-|$)/.test(normalized)) return 'ko'
+    const primary = normalized.split('-')[0]
+    const locale = locales.find(code => code.toLowerCase().split('-')[0] === primary)
+    if (locale) return locale
   }
   return 'en'
 }

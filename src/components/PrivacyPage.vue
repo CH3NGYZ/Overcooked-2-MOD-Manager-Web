@@ -44,6 +44,7 @@ const { locale, t } = useLocale()
 @media (max-width: 640px) {
   .privacy-page { padding-block: 1.5rem 3rem; }
   .home-link { margin-bottom: 1rem; }
+  .privacy-header h1, .privacy-section h2 { hyphens: auto; overflow-wrap: anywhere; }
   .privacy-promise { padding: 1rem; }
   .privacy-section { margin-top: 2rem; }
 }

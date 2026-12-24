@@ -22,9 +22,6 @@ const { t } = useLocale()
 .hero-title { font-size: clamp(2rem, 4.45vw, 4.25rem); line-height: 1.28; letter-spacing: -.045em; font-weight: 800; text-wrap: balance; }
 .hero-description { margin-top: 1.5rem; font-size: clamp(1.0625rem, 1.45vw, 1.3125rem); line-height: 1.8; color: var(--color-muted); text-wrap: balance; }
 .hero-spark { position: absolute; left: 2.5%; top: 51%; width: 2rem; height: 2rem; color: var(--color-accent); transform: rotate(12deg); pointer-events: none; }
-@media (min-width: 1100px) {
-  .hero-title { white-space: nowrap; }
-}
 @media (max-width: 900px) {
   .hero-spark { display: none; }
 }

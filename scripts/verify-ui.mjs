@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import AxeBuilder from '@axe-core/playwright'
 import { downloadPath } from '../shared/downloads.ts'
+import { locales as languages } from '../shared/locale.ts'
 import { translate } from '../shared/messages/index.ts'
 import { privacyAuthor, privacyEmail, privacySections } from '../shared/privacy.ts'
 import { assetFilename, isOfficialDownload } from '../shared/sources.ts'
@@ -27,8 +28,7 @@ const measurements = []
 const downloadChecks = []
 const attachmentRequests = new WeakSet()
 const storeUrl = 'https://apps.microsoft.com/detail/9NLFR35B3R1X'
-const widths = [320, 390, 768, 1280, 1440, 1920]
-const languages = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko']
+const widths = [320, 390, 768, 920, 1280, 1440, 1920]
 const windowsAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/144.0.0.0 Safari/537.36'
 const macAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/144.0.0.0 Safari/537.36'
 
@@ -97,7 +97,7 @@ async function measure(page, label) {
         `Store and installer must share a row: ${label}`)
     }
   } else assert.equal(result.store, null, `Store belongs with the Windows installer: ${label}`)
-  if (result.width >= 1280) assert.ok(result.title.height < result.title.lineHeight * 1.5, `Desktop title should stay on one line: ${label}`)
+  if (result.width >= 1280) assert.ok(result.title.height <= result.title.lineHeight * 2 + 1, `Desktop title should fit in two lines: ${label}`)
   measurements.push(result)
 }
 
@@ -207,6 +207,8 @@ try {
       const { page, context } = await createPage(language, width)
       const label = `${language}-${width}-windows`
       assert.equal(await page.locator('html').getAttribute('lang'), language)
+      assert.equal(await page.locator('#hero-title').textContent(), translate(language, 'hero.title'))
+      assert.equal(await page.locator('select option').count(), languages.length)
       const primary = page.locator('.download-primary')
       assertThanksUrl(await primary.getAttribute('href'), 'latest', language, true)
       assert.match((await primary.textContent()).trim(), pages ? /^Windows\s*v\d+\.\d+\.\d+$/ : /^Windows$/)
@@ -220,6 +222,9 @@ try {
         const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
         assert.deepEqual(audit.violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) })), [], label)
         await page.screenshot({ path: `artifacts/home-${width === 1440 ? 'desktop' : 'mobile'}.png`, fullPage: true })
+      }
+      if ((language === 'pt-BR' && width === 320) || (language === 'ru' && width === 1440)) {
+        await page.screenshot({ path: `artifacts/home-${language}-${width}.png`, fullPage: true })
       }
       await context.close()
     }
@@ -251,11 +256,13 @@ try {
   await context.close()
 
   const preference = await createPage('zh-CN', 1280)
-  await preference.page.locator('select').selectOption('en')
-  assert.equal(await preference.page.locator('html').getAttribute('lang'), 'en')
-  assertThanksUrl(await preference.page.locator('.download-primary').getAttribute('href'), 'latest', 'en', true)
+  await preference.page.locator('select').selectOption('pt-BR')
+  assert.equal(await preference.page.locator('html').getAttribute('lang'), 'pt-BR')
+  assert.equal(await preference.page.locator('#hero-title').textContent(), translate('pt-BR', 'hero.title'))
+  assertThanksUrl(await preference.page.locator('.download-primary').getAttribute('href'), 'latest', 'pt-BR', true)
   await preference.page.goto(origin, { waitUntil: 'networkidle' })
-  assert.equal(await preference.page.locator('html').getAttribute('lang'), 'en', 'Manual language must persist')
+  assert.equal(await preference.page.locator('html').getAttribute('lang'), 'pt-BR', 'Manual language must persist')
+  await preference.page.locator('select').selectOption('en')
   await preference.page.getByRole('button', { name: 'macOS', exact: true }).click()
   assert.equal(await preference.page.locator('.download-primary').count(), 2)
   await preference.page.getByRole('button', { name: 'All versions', exact: true }).click()

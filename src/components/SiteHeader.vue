@@ -57,13 +57,14 @@ function changeLanguage(event: Event) {
 }
 @media (max-width: 640px) {
   .header-content { min-height: 72px; gap: .75rem; }
-  .brand { gap: .5rem; font-size: .9375rem; }
-  .brand img { width: 32px; height: 32px; }
+  .brand { flex: 0 1 auto; min-width: 0; gap: .5rem; font-size: .9375rem; }
+  .brand img { flex: none; width: 32px; height: 32px; }
+  .brand span { overflow-wrap: anywhere; }
   .navigation { margin-left: auto; }
   .github-link { display: none; }
   .language-picker { margin-left: auto; gap: .375rem; }
   .language-picker > svg:first-child { display: none; }
-  .language-picker select { font-size: .8125rem; max-width: 6.5rem; }
+  .language-picker select { font-size: .8125rem; max-width: 9rem; }
 }
 @media (max-width: 370px) {
   .brand { font-size: .8125rem; }

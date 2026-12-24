@@ -82,9 +82,6 @@ onBeforeUnmount(() => {
         <AppIcon name="chevron" />
       </button>
     </div>
-    <p class="download-meta">
-      {{ t('download.latest') }}
-    </p>
     <div v-if="opened" :id="menuId" class="channel-menu" role="menu" :aria-label="t('download.channels')" @keydown="onMenuKey">
       <a v-for="option in options" :key="option.channel" class="channel-option" role="menuitem" :href="option.href" tabindex="-1" @click="close()">
         <span class="channel-title">{{ t(`channel.${option.channel}`) }}</span>
@@ -104,7 +101,6 @@ onBeforeUnmount(() => {
 .download-toggle { display: grid; place-items: center; align-self: stretch; flex: 0 0 48px; padding: 0; border: 0; border-left: 1px solid #ffffff29; border-radius: 0 var(--radius-control) var(--radius-control) 0; background: transparent; color: white; transition: background .15s; }
 .download-toggle svg { width: 1.125rem; height: 1.125rem; transition: transform .15s; }
 .download-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.download-meta { display: flex; justify-content: center; align-items: center; gap: .5rem; margin-top: 1.125rem; min-height: 1.25rem; font-size: .8125rem; color: var(--color-muted); }
 .channel-menu { position: absolute; top: 76px; right: 0; width: 320px; max-width: min(320px, calc(100vw - 40px)); padding: .5rem; z-index: 10; text-align: left; background: white; border: 1px solid var(--color-border); border-radius: .875rem; box-shadow: 0 16px 48px #17181b24, 0 4px 12px #17181b08; }
 .channel-option { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .875rem .75rem; border-radius: .5rem; }
 .channel-option:hover, .channel-option:focus-visible { background: #f3f4f7; }
